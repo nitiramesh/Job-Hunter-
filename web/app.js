@@ -179,11 +179,30 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); $(b.dataset.tab).classList.add("active");
 });
+$("settingsBtn").type = "button";
 $("settingsBtn").onclick = () => {
   $("apiBase").value = localStorage.getItem("jh_api") || "";
   $("apiKey").value = localStorage.getItem("jh_key") || "";
-  $("settings").showModal();
+  $("settings").hidden = false;
+  $("settings").classList.add("open");
+  $("apiBase").focus();
 };
+$("closeSettings").onclick = () => {
+  $("settings").classList.remove("open");
+  $("settings").hidden = true;
+};
+$("settings").addEventListener("click", e => {
+  if (e.target === $("settings")) {
+    $("settings").classList.remove("open");
+    $("settings").hidden = true;
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("settings").classList.contains("open")) {
+    $("settings").classList.remove("open");
+    $("settings").hidden = true;
+  }
+});
 $("saveSettings").onclick = () => {
   localStorage.setItem("jh_api", $("apiBase").value.trim());
   localStorage.setItem("jh_key", $("apiKey").value);
