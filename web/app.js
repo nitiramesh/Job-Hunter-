@@ -143,7 +143,7 @@ async function createDraft(jobId) {
 }
 function showDraft(job, obj, id) {
   const p = profile || {};
-  const profileText = ["Name: "+(p.full_name||""),"Email: "+(p.email||""),"Phone: "+(p.phone||""),"Location: "+(p.location||""),"Experience: "+(p.years_experience||""),"Notice period: "+(p.notice_period||""),"Expected CTC: "+(p.expected_ctc||"")].join("\n");
+  const profileText = ["Name: "+(p.full_name||""),"Email: "+(p.email||""),"Phone: "+(p.phone||""),"Location: "+(p.location||""),"Experience: "+(p.years_experience||""),"Notice period: "+(p.notice_period||""),"Expected CTC: "+(p.expected_ctc||""),"Skills: "+((p.skills||[]).join(", "))].join("\n");
   $("draftContent").innerHTML = "<p><b>"+esc(job?.title||"Application")+"</b> · "+esc(job?.company||"")+"</p><p class='hint'>The application opens on the employer's website. Copy or download your prepared information, then complete and submit the employer's form yourself.</p><h3>Tailored cover letter</h3><div class='drafttext' id='coverLetterText'>"+esc(obj.cover_letter||"")+"</div><div class='actions'><button type='button' id='copyCover'>Copy cover letter</button></div><h3>Your saved candidate details</h3><pre class='drafttext'>"+esc(profileText)+"</pre><div class='actions'><button type='button' id='copyProfile'>Copy candidate details</button><button type='button' id='getResume'>Download resume</button></div><h3>Check before submitting</h3><ul>"+(obj.missing_information||[]).map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul><p class='hint'>Verify every answer and India eligibility. Nothing is submitted by this app.</p><div class='actions'><button type='button' id='openEmployer'>Open job application ↗</button><button type='button' id='markApplied'>I submitted this application</button></div>";
   $("copyCover").onclick=()=>copyText(obj.cover_letter||"");
   $("copyProfile").onclick=()=>copyText(profileText);
@@ -159,14 +159,6 @@ async function updateApplicationStatus(id,status) {
   await loadApps();
 }
 
-window.approveAndOpen = async (id, url) => {
-  if (!id) return alert("Save this draft first.");
-  if (!confirm("You are approving this draft for your own review on the employer website. Nothing will be submitted automatically. Continue?")) return;
-  try {
-    await api("/api/applications/" + encodeURIComponent(id) + "/approve", { method: "POST", body: JSON.stringify({ confirmation: "I_APPROVE_THIS_APPLICATION" }) });
-    await loadApps(); $("draftDialog").close(); window.open(url, "_blank", "noopener");
-  } catch (e) { alert(e.message); }
-};
 async function reviewDraft(id) {
   const a = applications.find(x => x.id === id); if (!a) return;
   const job = jobs.find(x => x.id === a.job_id) || { title: a.title, company: a.company, url: a.url };
