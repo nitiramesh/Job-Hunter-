@@ -94,11 +94,11 @@ async function handle(req, env) {
       .bind(aid,a.job_id,a.status||"draft",a.draft_text||"",JSON.stringify(a.missing_fields||[]),a.notes||"",stamp,stamp).run();
     return json({ok:true,id:aid});
   }
-  const approvalMatch=path.match(/^\\/api\\/applications\\/([^/]+)\\/approve$/);
-  if(approvalMatch && req.method==="POST") {
+  const approvalId=path.startsWith("/api/applications/") && path.endsWith("/approve") ? path.slice("/api/applications/".length,-"/approve".length) : "";
+  if(approvalId && req.method==="POST") {
     const body=await req.json();
     if(body.confirmation!=="I_APPROVE_THIS_APPLICATION") return json({error:"Explicit approval confirmation required."},400);
-    const stamp=now(), appId=decodeURIComponent(approvalMatch[1]);
+    const stamp=now(), appId=decodeURIComponent(approvalId);
     const app=await env.DB.prepare("SELECT id FROM applications WHERE id=?").bind(appId).first();
     if(!app) return json({error:"Application draft not found."},404);
     await env.DB.prepare("UPDATE applications SET status='approved_to_apply',user_approved_at=?,updated_at=? WHERE id=?").bind(stamp,stamp,appId).run();
