@@ -74,7 +74,8 @@ async function discoverSearchEngine(env) {
         const board=group.find(b=>host===b[1]||host.endsWith("."+b[1]))?.[0] || "Job-board search";
         const title=String(x.title||"");
         const m=title.match(/^(.+?)\\s+(?:at|@|–|-)\\s+(.+)$/);
-        return normalize({title:m?m[1]:title,company:m?m[2]:board,location:"",description:x.snippet||"",url:x.link}, "Search / "+board);
+        const inferredLocation=/bengaluru|bangalore/i.test(snippet)?"Bengaluru, India (search snippet; verify)":/\\bindia\\b/i.test(snippet)?"India (search snippet; verify)":/remote/i.test(snippet)?"Remote (India eligibility unconfirmed)":"";
+        return normalize({title:m?m[1]:title,company:m?m[2]:board,location:inferredLocation,description:snippet,url:x.link}, "Search / "+board);
       }).filter(Boolean);
       jobs.push(...rows);stats.push({source:"Search / "+group.map(x=>x[0]).join(", "),ok:true,count:rows.length});
     } catch(e) { stats.push({source:"Search / "+group.map(x=>x[0]).join(", "),ok:false,error:String(e).slice(0,160)}); }
