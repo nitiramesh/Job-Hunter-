@@ -179,19 +179,21 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); $(b.dataset.tab).classList.add("active");
 });
-$("settingsBtn").onclick = () => {
-  const panel = $("settings");
+const settingsPanel = $("settings");
+const closeSettings = () => { settingsPanel.classList.remove("open"); settingsPanel.setAttribute("aria-hidden", "true"); };
+$("settingsBtn").addEventListener("click", () => {
   $("apiBase").value = localStorage.getItem("jh_api") || "";
   $("apiKey").value = localStorage.getItem("jh_key") || "";
-  try { if (typeof panel.showModal === "function") panel.showModal(); else panel.setAttribute("open", ""); }
-  catch { panel.setAttribute("open", ""); }
-};
-document.querySelector("#settings .close").onclick = e => {
-  e.preventDefault();
-  const panel = $("settings");
-  if (typeof panel.close === "function") { try { panel.close(); } catch { panel.removeAttribute("open"); } }
-  else panel.removeAttribute("open");
-};
-$("saveSettings").onclick = () => { localStorage.setItem("jh_api", $("apiBase").value.trim()); localStorage.setItem("jh_key", $("apiKey").value); location.reload(); };
+  settingsPanel.classList.add("open");
+  settingsPanel.setAttribute("aria-hidden", "false");
+});
+document.querySelector("#settings .close").addEventListener("click", closeSettings);
+settingsPanel.addEventListener("click", e => { if (e.target === settingsPanel) closeSettings(); });
+$("saveSettings").addEventListener("click", () => {
+  localStorage.setItem("jh_api", $("apiBase").value.trim());
+  localStorage.setItem("jh_key", $("apiKey").value);
+  closeSettings();
+  location.reload();
+});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (API_BASE) Promise.all([loadProfile(), loadJobs(), loadApps()]).catch(e => console.log(e));
