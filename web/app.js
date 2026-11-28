@@ -46,7 +46,7 @@ function renderJobs() {
   $("jobList").innerHTML = found.length ? found.map(j =>
     '<article class="job"><div class="jobtop"><div><h3>' + esc(j.title) + '</h3><div>' + esc(j.company) + ' · ' + esc(j.location || "Location not specified") + '</div><div class="meta">' + esc(j.source) + ' · ' + (j.posted_at ? "Posted " + new Date(j.posted_at).toLocaleDateString() : "Posting date unconfirmed") + '</div></div><div class="score">' + j.match.score + '/100</div></div><div class="tags"><span class="tag">' + esc(j.remote_type || "Work mode unknown") + '</span><span class="tag">' + esc(j.salary_text || "Salary undisclosed") + '</span><span class="tag">' + (j.match.age <= 17 ? "Recent" : "Date unconfirmed/older") + '</span></div><p class="meta">' + esc(j.match.evidence.join(" • ") || "Limited match evidence") + '</p><div class="actions"><a href="' + esc(j.url) + '" target="_blank" rel="noopener">View original posting ↗</a><button data-draft="' + esc(j.id) + '">Prepare application</button></div><p class="meta warning">India eligibility: ' + esc(j.country_eligibility || "Unconfirmed") + ' · Verify on employer site.</p></article>'
   ).join("") : '<div class="empty">No matching jobs found in the currently connected public feeds.</div>';
-  document.querySelectorAll("[data-draft]").forEach(b => b.addEventListener("click", () => createDraft(b.dataset.draft)));
+  // Manual-apply mode: no automated application submission or draft approval actions.
 }
 async function loadJobs() { const x = await api("/api/jobs?limit=300"); jobs = x.jobs || []; renderJobs(); }
 async function sync() {
@@ -159,6 +159,45 @@ async function reviewDraft(id) {
   let missing = []; try { missing = JSON.parse(a.missing_fields_json || "[]"); } catch {}
   showDraft(job, { cover_letter: a.draft_text, missing_information: missing }, id);
 }
+
+const JOB_BOARDS = [
+  ["LinkedIn","https://www.linkedin.com/jobs/search/?keywords="],
+  ["Naukri","https://www.naukri.com/"],
+  ["Indeed India","https://in.indeed.com/jobs?q="],
+  ["Wellfound","https://wellfound.com/jobs"],
+  ["Hirist","https://www.hirist.com/"],
+  ["Instahyre","https://www.instahyre.com/"],
+  ["Cutshort","https://cutshort.io/jobs"],
+  ["Foundit","https://www.foundit.in/srp/results?query="],
+  ["Shine","https://www.shine.com/job-search/"],
+  ["Google Jobs","https://www.google.com/search?ibp=htl;jobs&q="],
+  ["Glassdoor","https://www.glassdoor.co.in/Job/jobs.htm?sc.keyword="],
+  ["AmbitionBox","https://www.ambitionbox.com/jobs"],
+  ["Michael Page","https://www.michaelpage.co.in/jobs"],
+  ["FlexJobs","https://www.flexjobs.com/search?search="],
+  ["Collaborator","https://collaborator.pro/"],
+  ["RemoteJobs.io","https://remotejobs.io/"],
+  ["Greenhouse company jobs","https://www.google.com/search?q=site%3Aboards.greenhouse.io+"],
+  ["Lever company jobs","https://www.google.com/search?q=site%3Ajobs.lever.co+"],
+  ["Ashby company jobs","https://www.google.com/search?q=site%3Ajobs.ashbyhq.com+"]
+];
+function renderBoardLinks() {
+  const q = $("boardQuery").value.trim();
+  $("boardLinks").innerHTML = JOB_BOARDS.map(([name,base]) => {
+    const url = base + encodeURIComponent(q);
+    return '<a class="board-link" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(name) + ' ↗</a>';
+  }).join("");
+}
+$("boardQuery").addEventListener("input",renderBoardLinks);
+$("openBoardSearches").onclick=()=>{
+  renderBoardLinks();
+  const urls=JOB_BOARDS.map(([name,base])=>base+encodeURIComponent($("boardQuery").value.trim()));
+  let opened=0;
+  for(const url of urls){const win=window.open(url,"_blank","noopener");if(win)opened++;}
+  if(opened<urls.length) alert("Your browser blocked some tabs. Allow pop-ups for this app, or open the individual board links below.");
+};
+renderBoardLinks();
+
 $("search").addEventListener("input", renderJobs);
 $("refreshBtn").onclick = sync;
 $("saveProfile").onclick = saveProfile;
