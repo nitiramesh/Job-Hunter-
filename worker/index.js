@@ -9,7 +9,7 @@ const norm = s => String(s || "").toLowerCase();
 const cors = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"Content-Type, X-App-Key", "Access-Control-Allow-Methods":"GET,POST,OPTIONS" };
 function json(data, status=200) { return new Response(JSON.stringify(data), {status, headers:{...cors,"Content-Type":"application/json"}}); }
 function cleanUrl(u) { try { const x=new URL(u); ["utm_source","utm_medium","utm_campaign","ref","source"].forEach(k=>x.searchParams.delete(k)); x.hash=""; return x.toString(); } catch { return u || ""; } }
-function freshness(date) { if(!date) return null; const d=new Date(date); return Number.isNaN(+d)?null:d.toISOString(); }
+function freshness(date) { if(date===null || date===undefined || date==="") return null; let v=date; if(typeof v==="string" && /^\d{10,13}$/.test(v)) v=Number(v); if(typeof v==="number") v=v<100000000000? v*1000 : v; const d=new Date(v); return Number.isNaN(+d)?null:d.toISOString(); }
 function parseSalary(s) {
   const t=String(s||""); const m=t.match(/(\d[\d,.]*)\s*(?:-|to)\s*(\d[\d,.]*)\s*(k|lpa|lakhs?|usd|eur)?/i);
   if(!m) return {min:null,max:null,currency:null};
@@ -35,7 +35,7 @@ const DEFAULT_LEVER = ["netflix","canva","retool","samsara","vanta","intercom","
 const DEFAULT_ASHBY = ["postman","ramp","deel","incident.io","linear","retool","webflow","notion","vercel","supabase","perplexity"];
 const splitBoards = (value, fallback) => String(value || fallback.join(",")).split(",").map(x=>x.trim()).filter(Boolean).slice(0,100);
 function greenhouseJob(x, board) {
-  return normalize({title:x.title,company:board,location:x.location?.name,description:x.content,url:x.absolute_url,created_at:x.updated_at,remote:x.location?.name}, "Greenhouse");
+  return normalize({title:x.title,company:board,location:x.location?.name,description:x.content,url:x.absolute_url,remote:x.location?.name}, "Greenhouse");
 }
 function leverJob(x, board) {
   return normalize({title:x.text,company:board,location:x.categories?.location,description:x.descriptionPlain || x.description,url:x.hostedUrl,created_at:x.createdAt,remote:x.workplaceType}, "Lever");
