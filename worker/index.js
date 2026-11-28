@@ -1,7 +1,7 @@
 const SOURCES = [
   { name: "Arbeitnow", url: "https://www.arbeitnow.com/api/job-board-api" },
-  { name: "Remotive", url: "https://remotive.com/api/remote-jobs?limit=100" },
-  { name: "Jobicy", url: "https://jobicy.com/api/v2/remote-jobs?count=100" }
+  { name: "Remotive", url: "https://remotive.com/api/remote-jobs?limit=30" },
+  { name: "Jobicy", url: "https://jobicy.com/api/v2/remote-jobs?count=30" }
 ];
 const now = () => new Date().toISOString();
 const id = s => [...new TextEncoder().encode(s)].reduce((a,b)=>((a*33)^b)>>>0,5381).toString(16);
@@ -26,9 +26,9 @@ function normalize(item, source) {
   const posted=freshness(item.created_at || item.publication_date || item.pubDate || item.date);
   const salary=item.salary || item.salary_range || "";
   const p=parseSalary(salary);
-  const description=String(item.description || item.jobDescription || item.description_text || "").replace(/<[^>]*>/g," ").slice(0,10000);
+  const description=String(item.description || item.jobDescription || item.description_text || "").replace(/<[^>]*>/g," ").slice(0,3500);
   const remote= /remote/i.test(String(item.remote || item.job_type || item.location || item.jobGeo || "")) ? "remote" : "unknown";
-  return {id:id(url),title,company,location,description,url,source,posted_at:posted,discovered_at:now(),employment_type:item.job_type || item.jobType || "",remote_type:remote,salary_text:String(salary),salary_min:p.min,salary_max:p.max,currency:p.currency,country_eligibility:"unknown",raw_json:JSON.stringify(item).slice(0,2000)};
+  return {id:id(url),title,company,location,description,url,source,posted_at:posted,discovered_at:now(),employment_type:item.job_type || item.jobType || "",remote_type:remote,salary_text:String(salary),salary_min:p.min,salary_max:p.max,currency:p.currency,country_eligibility:"unknown",raw_json:JSON.stringify(item).slice(0,500)};
 }
 const DEFAULT_GREENHOUSE = ["stripe","cloudflare","datadog","figma","notion","gitlab","mongodb","plaid","coinbase","twilio","hubspot","brex","ramp","duolingo","asana","webflow","linear","postman"];
 const DEFAULT_LEVER = ["netflix","canva","retool","samsara","vanta","intercom","deel","gusto","affirm","reddit","flexport","checkr","rippling"];
@@ -102,42 +102,69 @@ async function discoverSearchEngine(env) {
 }
 
 async function discover(env) {
-  const all=[], stats=[];
-  const collect=async(name,fn)=>{
-    try { const rows=await fn(); all.push(...rows.filter(Boolean)); stats.push({source:name,ok:true,count:rows.length}); }
-    catch(e) { stats.push({source:name,ok:false,error:String(e).slice(0,160)}); }
+  // Persist each source as soon as it finishes. Never retain the full multi-board
+  // result set in Worker memory while other providers are still being fetched.
+  const stats = [], seen = new Set();
+  let discovered = 0, saved = 0;
+  const persist = async (rows) => {
+    const fresh = [];
+    for (const job of rows || []) {
+      if (job?.url && !seen.has(job.url)) {
+        seen.add(job.url);
+        fresh.push(job);
+      }
+    }
+    discovered += fresh.length;
+    if (fresh.length) saved += await saveJobs(env, fresh);
   };
-  const searchResults=await discoverSearchEngine(env); all.push(...searchResults.jobs); stats.push(...searchResults.stats);
-  await Promise.all(SOURCES.map(s=>collect(s.name,async()=>{
-    const body=await fetchJson(s.url), arr=Array.isArray(body)?body:(body.jobs || body.data || body.jobListings || []);
-    return arr.map(item=>normalize(item,s.name));
-  })));
-  // Bound concurrency: dozens of simultaneous board requests can exhaust Worker memory.
+  const collect = async (name, fn) => {
+    try {
+      const rows = await fn();
+      await persist(rows);
+      stats.push({source:name,ok:true,count:(rows||[]).length});
+    } catch(e) {
+      stats.push({source:name,ok:false,error:String(e).slice(0,160)});
+    }
+  };
+
+  // Search-engine discovery returns a deliberately small, bounded result set.
+  const searchResults = await discoverSearchEngine(env);
+  await persist(searchResults.jobs);
+  stats.push(...searchResults.stats);
+
+  // Fetch public feeds one at a time; their responses can be comparatively large.
+  for (const source of SOURCES) {
+    await collect(source.name, async () => {
+      const body = await fetchJson(source.url);
+      const arr = Array.isArray(body) ? body : (body.jobs || body.data || body.jobListings || []);
+      return arr.slice(0,30).map(item => normalize(item, source.name));
+    });
+  }
+
+  // Keep only two ATS responses in flight and persist each board before continuing.
   const tasks = [
     ...splitBoards(env.GREENHOUSE_BOARDS,DEFAULT_GREENHOUSE).map(board=>["Greenhouse/"+board,async()=>{
-      const body=await fetchJson("https://boards-api.greenhouse.io/v1/boards/"+encodeURIComponent(board)+"/jobs?content=true");
-      return (body.jobs||[]).slice(0,12).map(x=>greenhouseJob(x,board));
+      const body=await fetchJson("https://boards-api.greenhouse.io/v1/boards/"+encodeURIComponent(board)+"/jobs");
+      return (body.jobs||[]).slice(0,8).map(x=>greenhouseJob(x,board));
     }]),
     ...splitBoards(env.LEVER_SITES,DEFAULT_LEVER).map(board=>["Lever/"+board,async()=>{
       const body=await fetchJson("https://api.lever.co/v0/postings/"+encodeURIComponent(board)+"?mode=json");
-      return (Array.isArray(body)?body:[]).slice(0,12).map(x=>leverJob(x,board));
+      return (Array.isArray(body)?body:[]).slice(0,8).map(x=>leverJob(x,board));
     }]),
     ...splitBoards(env.ASHBY_BOARDS,DEFAULT_ASHBY).map(board=>["Ashby/"+board,async()=>{
       const body=await fetchJson("https://api.ashbyhq.com/posting-api/job-board/"+encodeURIComponent(board));
-      return (body.jobs||[]).slice(0,12).map(x=>ashbyJob(x,board));
+      return (body.jobs||[]).slice(0,8).map(x=>ashbyJob(x,board));
     }])
   ];
   let nextTask = 0;
-  const runners = Array.from({length:3}, async()=>{
+  const runners = Array.from({length:2}, async()=>{
     while(nextTask < tasks.length) {
       const task = tasks[nextTask++];
       await collect(task[0],task[1]);
     }
   });
   await Promise.all(runners);
-  const unique=new Map();
-  for(const job of all) if(job?.url) unique.set(job.url,job);
-  return {jobs:[...unique.values()],sources:stats};
+  return {discovered,saved,sources:stats};
 }
 async function saveJobs(env, jobs) {
   let saved=0;
@@ -177,7 +204,7 @@ async function handle(req, env) {
     return json({ok:true,updated_at:stamp});
   }
   if(path==="/api/sync" && req.method==="POST") {
-    const result=await discover(env), saved=await saveJobs(env,result.jobs); return json({ok:true,discovered:result.jobs.length,saved,sources:result.sources,at:now()});
+    const result=await discover(env); return json({ok:true,discovered:result.discovered,saved:result.saved,sources:result.sources,at:now()});
   }
   if(path==="/api/applications" && req.method==="GET") {
     const rows=await env.DB.prepare("SELECT a.*,j.title,j.company,j.url FROM applications a JOIN jobs j ON j.id=a.job_id ORDER BY a.updated_at DESC").all();
@@ -203,5 +230,5 @@ async function handle(req, env) {
 }
 export default {
   fetch: handle,
-  async scheduled(event, env, ctx) { ctx.waitUntil((async()=>{const result=await discover(env);await saveJobs(env,result.jobs);})()); }
+  async scheduled(event, env, ctx) { ctx.waitUntil((async()=>{await discover(env);})()); }
 };
