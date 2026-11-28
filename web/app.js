@@ -37,33 +37,25 @@ function eligible(job) {
   const remoteIndiaPossible = job.remote_type === "remote" && /india|worldwide|anywhere|asia|apac/.test(loc);
   return role && (india || remoteIndiaPossible);
 }
-function experienceBand(job) {
+function requiredExperienceYears(job) {
   const t = norm([job.title, job.description].join(" "));
   const values = [];
   let m;
-  const rangeRe = /(\d{1,2})\s*(?:-|to)\s*(\d{1,2})\s*(?:years?|yrs?)/gi;
-  while ((m = rangeRe.exec(t))) values.push({min:Number(m[1]),max:Number(m[2]),range:true});
-  const plusRe = /(\d{1,2})\s*(?:\+|plus)\s*(?:years?|yrs?)/gi;
-  while ((m = plusRe.exec(t))) values.push({min:Number(m[1]),max:99,range:false});
-  const minRe = /(?:minimum|min\.?|at least)\s*(\d{1,2})\s*(?:years?|yrs?)/gi;
-  while ((m = minRe.exec(t))) values.push({min:Number(m[1]),max:99,range:false});
-  const reqRe = /(?:requires?|requiring|experience)\s*(?:of\s*)?(\d{1,2})\s*(?:years?|yrs?)/gi;
-  while ((m = reqRe.exec(t))) values.push({min:Number(m[1]),max:Number(m[1]),range:true});
-  if (!values.length) return "unknown";
-  values.sort((a,b)=>b.min-a.min);
-  const v=values[0];
-  if (v.min >= 8) return "8plus";
-  if (v.min >= 6) return "6to8";
-  if (v.max <= 2) return "0to2";
-  if (v.min >= 3 && v.min <= 5 && (v.range ? v.max <= 5 : true)) return "3to5";
-  if (v.min <= 5 && v.max <= 5) return "3to5";
-  return "unknown";
+  const patterns = [
+    /(\\d{1,2})\\s*(?:-|to)\\s*(\\d{1,2})\\s*(?:years?|yrs?)/gi,
+    /(\\d{1,2})\\s*(?:\\+|plus)\\s*(?:years?|yrs?)/gi,
+    /(?:minimum|min\\.?|at least)\\s*(\\d{1,2})\\s*(?:years?|yrs?)/gi,
+    /(?:requires?|requiring|experience)\\s*(?:of\\s*)?(\\d{1,2})\\s*(?:years?|yrs?)/gi,
+    /(\\d{1,2})\\s*(?:years?|yrs?)\\s*(?:of\\s*)?(?:relevant\\s*)?(?:work\\s*)?experience/gi
+  ];
+  for (const re of patterns) while ((m = re.exec(t))) values.push(Number(m[1]));
+  return values.length ? Math.max(...values) : null;
 }
 function renderJobs() {
   const q = norm($("search").value);
-  const expFilter = $("experienceFilter")?.value || "3to5";
-  const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j), experience_band: experienceBand(j) }))
-    .filter(j => expFilter === "all" || j.experience_band === expFilter)
+  const expFilter = $("experienceFilter")?.value || "4";
+  const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j), required_experience: requiredExperienceYears(j) }))
+    .filter(j => expFilter === "all" || (expFilter === "unknown" ? j.required_experience === null : j.required_experience !== null && j.required_experience <= Number(expFilter)))
     .filter(j => !shortlistOnly || (j.match.score >= 75 && j.match.age <= 17))
     .filter(j => !q || norm([j.title,j.company,j.location].join(" ")).includes(q))
     .sort((a,b) => b.match.score - a.match.score);
@@ -88,10 +80,10 @@ function renderJobs() {
 function renderScanJobLinks() {
   const host = $("sourceJobs");
   if (!host) return;
-  const expFilter = $("experienceFilter")?.value || "3to5";
-  const rows = jobs.map(j => ({...j, match:match(j), experience_band:experienceBand(j)}))
+  const expFilter = $("experienceFilter")?.value || "4";
+  const rows = jobs.map(j => ({...j, match:match(j), required_experience:requiredExperienceYears(j)}))
     .filter(eligible)
-    .filter(j => expFilter === "all" || j.experience_band === expFilter)
+    .filter(j => expFilter === "all" || (expFilter === "unknown" ? j.required_experience === null : j.required_experience !== null && j.required_experience <= Number(expFilter)))
     .sort((a,b)=>b.match.score-a.match.score || a.match.age-b.match.age)
     .slice(0,40);
   host.innerHTML = rows.length ? '<p class="hint">Individual matching postings — select a title to open the original listing. Scores are calculated against your saved profile/resume skills.</p>' +
