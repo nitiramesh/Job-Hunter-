@@ -85,8 +85,6 @@ async function loadResumeMeta() {
   $("resumeStored").textContent = resumeMeta
     ? "Resume text saved in your profile. Original file stays on your device; select it again when applying."
     : "No resume selected yet. Choose a file from your device to extract its text.";
-  $("downloadResume").hidden = true;
-  $("deleteResume").hidden = true;
 }
 async function downloadResume() {
   $("resumeFile").click();
