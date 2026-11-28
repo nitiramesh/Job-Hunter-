@@ -126,9 +126,9 @@ async function loadApps() {
     const x = await api("/api/applications"); applications = x.applications || [];
     $("appCount").textContent = applications.length;
     $("appList").innerHTML = applications.length ? applications.map(a =>
-      '<article class="job"><h3>' + esc(a.title) + '</h3><p>' + esc(a.company) + ' · Status: <b>' + esc(a.status) + '</b></p><p class="meta">' + esc(a.missing_fields_json || "") + '</p><div class="actions"><button data-review="' + esc(a.id) + '">Review draft</button><a href="' + esc(a.url) + '" target="_blank" rel="noopener">Open employer application ↗</a></div></article>'
+      '<article class="job"><h3>' + esc(a.title) + '</h3><p>' + esc(a.company) + ' · Status: <b>' + esc(a.status) + '</b></p><p class="meta">' + esc(a.missing_fields_json || "") + '</p><div class="actions"><a href="' + esc(a.url) + '" target="_blank" rel="noopener">Open employer application ↗</a></div></article>'
     ).join("") : '<div class="empty">No drafts yet.</div>';
-    document.querySelectorAll("[data-review]").forEach(b => b.addEventListener("click", () => reviewDraft(b.dataset.review)));
+    // Manual application mode: no automated approval or submission controls.
   } catch (e) { $("appList").textContent = e.message; }
 }
 async function createDraft(jobId) {
