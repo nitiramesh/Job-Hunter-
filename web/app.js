@@ -42,11 +42,11 @@ function requiredExperienceYears(job) {
   const values = [];
   let m;
   const patterns = [
-    /(\\d{1,2})\\s*(?:-|to)\\s*(\\d{1,2})\\s*(?:years?|yrs?)/gi,
-    /(\\d{1,2})\\s*(?:\\+|plus)\\s*(?:years?|yrs?)/gi,
-    /(?:minimum|min\\.?|at least)\\s*(\\d{1,2})\\s*(?:years?|yrs?)/gi,
-    /(?:requires?|requiring|experience)\\s*(?:of\\s*)?(\\d{1,2})\\s*(?:years?|yrs?)/gi,
-    /(\\d{1,2})\\s*(?:years?|yrs?)\\s*(?:of\\s*)?(?:relevant\\s*)?(?:work\\s*)?experience/gi
+    /(\d{1,2})\s*(?:-|to)\s*(\d{1,2})\s*(?:years?|yrs?)/gi,
+    /(\d{1,2})\s*(?:\+|plus)\s*(?:years?|yrs?)/gi,
+    /(?:minimum|min\.?|at least)\s*(\d{1,2})\s*(?:years?|yrs?)/gi,
+    /(?:requires?|requiring|experience)\s*(?:of\s*)?(\d{1,2})\s*(?:years?|yrs?)/gi,
+    /(\d{1,2})\s*(?:years?|yrs?)\s*(?:of\s*)?(?:relevant\s*)?(?:work\s*)?experience/gi
   ];
   for (const re of patterns) while ((m = re.exec(t))) values.push(Number(m[1]));
   return values.length ? Math.max(...values) : null;
