@@ -4,8 +4,8 @@ compatibility_date = "2026-11-28"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "ai-job-hunter"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_name = "ai-job-hunter-db"
+database_id = "f15f8d43-05b6-4026-b15e-8070cbfe7110"
 
 [triggers]
 crons = ["30 3 * * 1-6"]
