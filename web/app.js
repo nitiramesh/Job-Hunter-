@@ -61,6 +61,7 @@ async function loadProfile() {
     for (const k of ["full_name","email","phone","location","years_experience","notice_period","expected_ctc"]) if ($(k)) $(k).value = profile[k] || "";
     $("resumeText").value = profile.resume_text || "";
     try { profile.skills = JSON.parse(profile.skills_json || "[]"); } catch { profile.skills = []; }
+    if ($("skillsDetected")) $("skillsDetected").textContent = profile.skills.length ? "Skills detected in resume: " + profile.skills.join(", ") : "No resume-supported skills saved yet. Save your resume profile to detect skills.";
     await loadResumeMeta();
   } catch (e) { $("profileMsg").textContent = e.message; }
 }
