@@ -179,21 +179,15 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); $(b.dataset.tab).classList.add("active");
 });
-const settingsPanel = $("settings");
-const closeSettings = () => { settingsPanel.classList.remove("open"); settingsPanel.setAttribute("aria-hidden", "true"); };
-$("settingsBtn").addEventListener("click", () => {
+$("settingsBtn").onclick = () => {
   $("apiBase").value = localStorage.getItem("jh_api") || "";
   $("apiKey").value = localStorage.getItem("jh_key") || "";
-  settingsPanel.classList.add("open");
-  settingsPanel.setAttribute("aria-hidden", "false");
-});
-document.querySelector("#settings .close").addEventListener("click", closeSettings);
-settingsPanel.addEventListener("click", e => { if (e.target === settingsPanel) closeSettings(); });
-$("saveSettings").addEventListener("click", () => {
+  $("settings").showModal();
+};
+$("saveSettings").onclick = () => {
   localStorage.setItem("jh_api", $("apiBase").value.trim());
   localStorage.setItem("jh_key", $("apiKey").value);
-  closeSettings();
   location.reload();
-});
+};
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (API_BASE) Promise.all([loadProfile(), loadJobs(), loadApps()]).catch(e => console.log(e));
