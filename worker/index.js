@@ -30,18 +30,49 @@ function normalize(item, source) {
   const remote= /remote/i.test(String(item.remote || item.job_type || item.location || item.jobGeo || "")) ? "remote" : "unknown";
   return {id:id(url),title,company,location,description,url,source,posted_at:posted,discovered_at:now(),employment_type:item.job_type || item.jobType || "",remote_type:remote,salary_text:String(salary),salary_min:p.min,salary_max:p.max,currency:p.currency,country_eligibility:"unknown",raw_json:JSON.stringify(item).slice(0,50000)};
 }
-async function discover() {
-  const all=[];
-  for(const s of SOURCES) {
-    try {
-      const res=await fetch(s.url,{headers:{"User-Agent":"AIJobHunter/1.0"}});
-      if(!res.ok) continue;
-      const body=await res.json();
-      const arr=Array.isArray(body)?body:(body.jobs || body.data || body.jobListings || []);
-      for(const item of arr) { const j=normalize(item,s.name); if(j) all.push(j); }
-    } catch(e) { console.log("source failed",s.name,String(e)); }
-  }
-  return all;
+const DEFAULT_GREENHOUSE = ["stripe","cloudflare","datadog","figma","notion","gitlab","mongodb","plaid","coinbase","twilio","hubspot","brex","ramp","duolingo","asana","webflow","linear","postman"];
+const DEFAULT_LEVER = ["netflix","canva","retool","samsara","vanta","intercom","deel","gusto","affirm","reddit","flexport","checkr","rippling"];
+const DEFAULT_ASHBY = ["postman","ramp","deel","incident.io","linear","retool","webflow","notion","vercel","supabase","perplexity"];
+const splitBoards = (value, fallback) => String(value || fallback.join(",")).split(",").map(x=>x.trim()).filter(Boolean).slice(0,100);
+function greenhouseJob(x, board) {
+  return normalize({title:x.title,company:board,location:x.location?.name,description:x.content,url:x.absolute_url,created_at:x.updated_at,remote:x.location?.name}, "Greenhouse");
+}
+function leverJob(x, board) {
+  return normalize({title:x.text,company:board,location:x.categories?.location,description:x.descriptionPlain || x.description,url:x.hostedUrl,created_at:x.createdAt,remote:x.workplaceType}, "Lever");
+}
+function ashbyJob(x, board) {
+  return normalize({title:x.title,company:board,location:x.location,description:x.descriptionPlain || x.descriptionHtml,url:x.jobUrl,created_at:x.publishedAt,remote:x.isRemote ? "remote" : x.location}, "Ashby");
+}
+async function fetchJson(url) {
+  const r=await fetch(url,{headers:{"User-Agent":"AIJobHunter/1.0 (+public-career-feed-discovery)","Accept":"application/json"}});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  return r.json();
+}
+async function discover(env) {
+  const all=[], stats=[];
+  const collect=async(name,fn)=>{
+    try { const rows=await fn(); all.push(...rows.filter(Boolean)); stats.push({source:name,ok:true,count:rows.length}); }
+    catch(e) { stats.push({source:name,ok:false,error:String(e).slice(0,160)}); }
+  };
+  await Promise.all(SOURCES.map(s=>collect(s.name,async()=>{
+    const body=await fetchJson(s.url), arr=Array.isArray(body)?body:(body.jobs || body.data || body.jobListings || []);
+    return arr.map(item=>normalize(item,s.name));
+  })));
+  await Promise.all(splitBoards(env.GREENHOUSE_BOARDS,DEFAULT_GREENHOUSE).map(board=>collect("Greenhouse/"+board,async()=>{
+    const body=await fetchJson("https://boards-api.greenhouse.io/v1/boards/"+encodeURIComponent(board)+"/jobs?content=true");
+    return (body.jobs||[]).map(x=>greenhouseJob(x,board));
+  })));
+  await Promise.all(splitBoards(env.LEVER_SITES,DEFAULT_LEVER).map(board=>collect("Lever/"+board,async()=>{
+    const body=await fetchJson("https://api.lever.co/v0/postings/"+encodeURIComponent(board)+"?mode=json");
+    return (Array.isArray(body)?body:[]).map(x=>leverJob(x,board));
+  })));
+  await Promise.all(splitBoards(env.ASHBY_BOARDS,DEFAULT_ASHBY).map(board=>collect("Ashby/"+board,async()=>{
+    const body=await fetchJson("https://api.ashbyhq.com/posting-api/job-board/"+encodeURIComponent(board));
+    return (body.jobs||[]).map(x=>ashbyJob(x,board));
+  })));
+  const unique=new Map();
+  for(const job of all) if(job?.url) unique.set(job.url,job);
+  return {jobs:[...unique.values()],sources:stats};
 }
 async function saveJobs(env, jobs) {
   let saved=0;
@@ -119,7 +150,7 @@ async function handle(req, env) {
     return json({ok:true});
   }
   if(path==="/api/sync" && req.method==="POST") {
-    const jobs=await discover(), saved=await saveJobs(env,jobs); return json({ok:true,discovered:jobs.length,saved,at:now()});
+    const result=await discover(env), saved=await saveJobs(env,result.jobs); return json({ok:true,discovered:result.jobs.length,saved,sources:result.sources,at:now()});
   }
   if(path==="/api/applications" && req.method==="GET") {
     const rows=await env.DB.prepare("SELECT a.*,j.title,j.company,j.url FROM applications a JOIN jobs j ON j.id=a.job_id ORDER BY a.updated_at DESC").all();
@@ -155,5 +186,5 @@ async function handle(req, env) {
 }
 export default {
   fetch: handle,
-  async scheduled(event, env, ctx) { ctx.waitUntil((async()=>{const jobs=await discover();await saveJobs(env,jobs);})()); }
+  async scheduled(event, env, ctx) { ctx.waitUntil((async()=>{const result=await discover(env);await saveJobs(env,result.jobs);})()); }
 };
