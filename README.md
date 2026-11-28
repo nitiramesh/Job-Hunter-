@@ -5,7 +5,7 @@ Android-capable job-search app with a mobile web interface, Cloudflare Worker AP
 ## Included features
 
 - Mobile-first job dashboard and Android debug APK workflow.
-- Public job discovery feeds: Arbeitnow, Remotive and Jobicy. Coverage is limited to listings those feeds expose.
+- Job discovery now queries Arbeitnow, Remotive and Jobicy plus public Greenhouse, Lever and Ashby applicant-tracking career boards. It checks a configurable list of public employer boards (defaults are in `worker/index.js`; override with `GREENHOUSE_BOARDS`, `LEVER_SITES`, and `ASHBY_BOARDS` Worker variables). Unsupported, private or unknown board slugs are skipped and reported as unavailable; no login walls or anti-bot controls are bypassed.
 - Role/location filtering and a transparent 0–100 heuristic match score. Remote roles are only shown when the feed location suggests India, worldwide, anywhere, Asia or APAC; confirm eligibility with the employer.
 - Resume upload for PDF, DOCX and TXT (8 MB maximum). Original file is stored privately in Cloudflare R2; extracted text and profile fields are saved in D1. Resume download and deletion are authenticated.
 - PDF and DOCX text extraction in the browser; basic resume-supported skill detection for matching.
@@ -32,7 +32,7 @@ In GitHub, open Actions → Build Android APK → Run workflow. When the run suc
 
 ## Important limits
 
-The connected feeds do not represent every job on LinkedIn, Naukri, Indeed, Glassdoor or other boards. Some sites prohibit automated scraping or form submission. The app does not bypass those restrictions. Posting dates, salary and India eligibility remain unconfirmed when the source does not provide evidence. The user must review each draft and submit applications on the employer's site.
+This is broader discovery, not literally every job board. LinkedIn, Naukri, Indeed, Glassdoor and others may require official partner access, user login or prohibit automated collection. They are not directly scraped. Add employer ATS board slugs where publicly exposed, and use manual links/import for restricted sources. Posting dates, salary and India eligibility remain unconfirmed when the source does not provide evidence. The app does not bypass those restrictions. Posting dates, salary and India eligibility remain unconfirmed when the source does not provide evidence. The user must review each draft and submit applications on the employer's site.
 
 ## Privacy
 
