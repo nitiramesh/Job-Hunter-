@@ -88,8 +88,10 @@ function renderJobs() {
 function renderScanJobLinks() {
   const host = $("sourceJobs");
   if (!host) return;
-  const rows = jobs.map(j => ({...j, match:match(j)}))
+  const expFilter = $("experienceFilter")?.value || "3to5";
+  const rows = jobs.map(j => ({...j, match:match(j), experience_band:experienceBand(j)}))
     .filter(eligible)
+    .filter(j => expFilter === "all" || j.experience_band === expFilter)
     .sort((a,b)=>b.match.score-a.match.score || a.match.age-b.match.age)
     .slice(0,40);
   host.innerHTML = rows.length ? '<p class="hint">Individual matching postings — select a title to open the original listing. Scores are calculated against your saved profile/resume skills.</p>' +
