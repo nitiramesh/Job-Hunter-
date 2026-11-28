@@ -59,7 +59,7 @@ async function discoverSearchEngine(env) {
   if (!env.SERPAPI_KEY) return {jobs:[],stats:[{source:"Job-board search (SerpAPI)",ok:false,configured:false,error:"Add SERPAPI_KEY to enable internal searches across the listed boards and Google Jobs."}]};
   const groups=[SEARCH_BOARD_GROUPS.slice(0,4),SEARCH_BOARD_GROUPS.slice(4,8),SEARCH_BOARD_GROUPS.slice(8,12),SEARCH_BOARD_GROUPS.slice(12,15)];
   const jobs=[],stats=[];
-  const query=env.JOB_SEARCH_QUERY || '("senior .NET" OR Angular OR "full stack") ("4+ years" OR "4 years" OR "5+ years" OR "5 years" OR "6+ years" OR "6 years" OR "7+ years" OR "7 years") Bengaluru India remote -"8+ years" -"8 years"';
+  const query=env.JOB_SEARCH_QUERY || '(".NET" OR Angular OR "full stack" OR "software engineer" OR "application developer") ("3+ years" OR "3 years" OR "4+ years" OR "4 years" OR "5+ years" OR "5 years") Bengaluru India remote -"6+ years" -"7+ years" -"8+ years" -"6 years" -"7 years" -"8 years"';
   const requests=groups.map(async(group,i)=>{
     const sites=group.map(x=>"site:"+x[1]).join(" OR ");
     const endpoint=new URL("https://serpapi.com/search.json");
