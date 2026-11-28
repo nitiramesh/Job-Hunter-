@@ -163,16 +163,6 @@ async function handle(req, env) {
       .bind(aid,a.job_id,a.status||"draft",a.draft_text||"",JSON.stringify(a.missing_fields||[]),a.notes||"",stamp,stamp).run();
     return json({ok:true,id:aid});
   }
-  const approvalId=path.startsWith("/api/applications/") && path.endsWith("/approve") ? path.slice("/api/applications/".length,-"/approve".length) : "";
-  if(approvalId && req.method==="POST") {
-    const body=await req.json();
-    if(body.confirmation!=="I_APPROVE_THIS_APPLICATION") return json({error:"Explicit approval confirmation required."},400);
-    const stamp=now(), appId=decodeURIComponent(approvalId);
-    const app=await env.DB.prepare("SELECT id FROM applications WHERE id=?").bind(appId).first();
-    if(!app) return json({error:"Application draft not found."},404);
-    await env.DB.prepare("UPDATE applications SET status='approved_to_apply',user_approved_at=?,updated_at=? WHERE id=?").bind(stamp,stamp,appId).run();
-    return json({ok:true,status:"approved_to_apply",approved_at:stamp,submission_performed:false});
-  }
   if(path==="/api/draft" && req.method==="POST") {
     const {job_id}=await req.json(); const [p,j]=await Promise.all([env.DB.prepare("SELECT * FROM profile WHERE id=1").first(),env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(job_id).first()]);
     if(!p?.resume_text) return json({error:"Upload and save your resume first."},400);
