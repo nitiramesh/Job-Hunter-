@@ -26,9 +26,9 @@ function normalize(item, source) {
   const posted=freshness(item.created_at || item.publication_date || item.pubDate || item.date);
   const salary=item.salary || item.salary_range || "";
   const p=parseSalary(salary);
-  const description=String(item.description || item.jobDescription || item.description_text || "").replace(/<[^>]*>/g," ").slice(0,30000);
+  const description=String(item.description || item.jobDescription || item.description_text || "").replace(/<[^>]*>/g," ").slice(0,10000);
   const remote= /remote/i.test(String(item.remote || item.job_type || item.location || item.jobGeo || "")) ? "remote" : "unknown";
-  return {id:id(url),title,company,location,description,url,source,posted_at:posted,discovered_at:now(),employment_type:item.job_type || item.jobType || "",remote_type:remote,salary_text:String(salary),salary_min:p.min,salary_max:p.max,currency:p.currency,country_eligibility:"unknown",raw_json:JSON.stringify(item).slice(0,50000)};
+  return {id:id(url),title,company,location,description,url,source,posted_at:posted,discovered_at:now(),employment_type:item.job_type || item.jobType || "",remote_type:remote,salary_text:String(salary),salary_min:p.min,salary_max:p.max,currency:p.currency,country_eligibility:"unknown",raw_json:JSON.stringify(item).slice(0,2000)};
 }
 const DEFAULT_GREENHOUSE = ["stripe","cloudflare","datadog","figma","notion","gitlab","mongodb","plaid","coinbase","twilio","hubspot","brex","ramp","duolingo","asana","webflow","linear","postman"];
 const DEFAULT_LEVER = ["netflix","canva","retool","samsara","vanta","intercom","deel","gusto","affirm","reddit","flexport","checkr","rippling"];
@@ -66,7 +66,7 @@ async function discoverSearchEngine(env) {
     endpoint.searchParams.set("engine","google");
     endpoint.searchParams.set("q",query+" {"+sites+"}");
     endpoint.searchParams.set("api_key",env.SERPAPI_KEY);
-    endpoint.searchParams.set("num","10");
+    endpoint.searchParams.set("num","6");
     try {
       const body=await fetchJson(endpoint.toString());
       const rows=(body.organic_results||[]).map(x=>{
@@ -112,18 +112,29 @@ async function discover(env) {
     const body=await fetchJson(s.url), arr=Array.isArray(body)?body:(body.jobs || body.data || body.jobListings || []);
     return arr.map(item=>normalize(item,s.name));
   })));
-  await Promise.all(splitBoards(env.GREENHOUSE_BOARDS,DEFAULT_GREENHOUSE).map(board=>collect("Greenhouse/"+board,async()=>{
-    const body=await fetchJson("https://boards-api.greenhouse.io/v1/boards/"+encodeURIComponent(board)+"/jobs?content=true");
-    return (body.jobs||[]).map(x=>greenhouseJob(x,board));
-  })));
-  await Promise.all(splitBoards(env.LEVER_SITES,DEFAULT_LEVER).map(board=>collect("Lever/"+board,async()=>{
-    const body=await fetchJson("https://api.lever.co/v0/postings/"+encodeURIComponent(board)+"?mode=json");
-    return (Array.isArray(body)?body:[]).map(x=>leverJob(x,board));
-  })));
-  await Promise.all(splitBoards(env.ASHBY_BOARDS,DEFAULT_ASHBY).map(board=>collect("Ashby/"+board,async()=>{
-    const body=await fetchJson("https://api.ashbyhq.com/posting-api/job-board/"+encodeURIComponent(board));
-    return (body.jobs||[]).map(x=>ashbyJob(x,board));
-  })));
+  // Bound concurrency: dozens of simultaneous board requests can exhaust Worker memory.
+  const tasks = [
+    ...splitBoards(env.GREENHOUSE_BOARDS,DEFAULT_GREENHOUSE).map(board=>["Greenhouse/"+board,async()=>{
+      const body=await fetchJson("https://boards-api.greenhouse.io/v1/boards/"+encodeURIComponent(board)+"/jobs?content=true");
+      return (body.jobs||[]).slice(0,12).map(x=>greenhouseJob(x,board));
+    }]),
+    ...splitBoards(env.LEVER_SITES,DEFAULT_LEVER).map(board=>["Lever/"+board,async()=>{
+      const body=await fetchJson("https://api.lever.co/v0/postings/"+encodeURIComponent(board)+"?mode=json");
+      return (Array.isArray(body)?body:[]).slice(0,12).map(x=>leverJob(x,board));
+    }]),
+    ...splitBoards(env.ASHBY_BOARDS,DEFAULT_ASHBY).map(board=>["Ashby/"+board,async()=>{
+      const body=await fetchJson("https://api.ashbyhq.com/posting-api/job-board/"+encodeURIComponent(board));
+      return (body.jobs||[]).slice(0,12).map(x=>ashbyJob(x,board));
+    }])
+  ];
+  let nextTask = 0;
+  const runners = Array.from({length:3}, async()=>{
+    while(nextTask < tasks.length) {
+      const task = tasks[nextTask++];
+      await collect(task[0],task[1]);
+    }
+  });
+  await Promise.all(runners);
   const unique=new Map();
   for(const job of all) if(job?.url) unique.set(job.url,job);
   return {jobs:[...unique.values()],sources:stats};
