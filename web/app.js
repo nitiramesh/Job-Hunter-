@@ -46,7 +46,7 @@ function renderJobs() {
   $("jobList").innerHTML = found.length ? found.map(j =>
     '<article class="job"><div class="jobtop"><div><h3>' + esc(j.title) + '</h3><div>' + esc(j.company) + ' · ' + esc(j.location || "Location not specified") + '</div><div class="meta">' + esc(j.source) + ' · ' + (j.posted_at ? "Posted " + new Date(j.posted_at).toLocaleDateString() : "Posting date unconfirmed") + '</div></div><div class="score">' + j.match.score + '/100</div></div><div class="tags"><span class="tag">' + esc(j.remote_type || "Work mode unknown") + '</span><span class="tag">' + esc(j.salary_text || "Salary undisclosed") + '</span><span class="tag">' + (j.match.age <= 17 ? "Recent" : "Date unconfirmed/older") + '</span></div><p class="meta">' + esc(j.match.evidence.join(" • ") || "Limited match evidence") + '</p><div class="actions"><a href="' + esc(j.url) + '" target="_blank" rel="noopener">View original posting ↗</a><button data-draft="' + esc(j.id) + '">Prepare application</button></div><p class="meta warning">India eligibility: ' + esc(j.country_eligibility || "Unconfirmed") + ' · Verify on employer site.</p></article>'
   ).join("") : '<div class="empty">No matching jobs found in the currently connected public feeds.</div>';
-  // Manual-apply mode: no automated application submission or draft approval actions.
+  document.querySelectorAll("[data-draft]").forEach(b => b.addEventListener("click", () => createDraft(b.dataset.draft)));
 }
 async function loadJobs() { const x = await api("/api/jobs?limit=300"); jobs = x.jobs || []; renderJobs(); }
 async function sync() {
@@ -126,9 +126,10 @@ async function loadApps() {
     const x = await api("/api/applications"); applications = x.applications || [];
     $("appCount").textContent = applications.length;
     $("appList").innerHTML = applications.length ? applications.map(a =>
-      '<article class="job"><h3>' + esc(a.title) + '</h3><p>' + esc(a.company) + ' · Status: <b>' + esc(a.status) + '</b></p><p class="meta">' + esc(a.missing_fields_json || "") + '</p><div class="actions"><a href="' + esc(a.url) + '" target="_blank" rel="noopener">Open employer application ↗</a></div></article>'
-    ).join("") : '<div class="empty">No drafts yet.</div>';
-    // Manual application mode: no automated approval or submission controls.
+      '<article class="job"><h3>' + esc(a.title) + '</h3><p>' + esc(a.company) + ' · Status: <b>' + esc(a.status) + '</b></p><label>Update status<select data-status="' + esc(a.id) + '"><option value="saved" ' + (a.status==="saved"?"selected":"") + '>Saved</option><option value="applied" ' + (a.status==="applied"?"selected":"") + '>Applied</option><option value="interview" ' + (a.status==="interview"?"selected":"") + '>Interview</option><option value="rejected" ' + (a.status==="rejected"?"selected":"") + '>Rejected</option><option value="offer" ' + (a.status==="offer"?"selected":"") + '>Offer</option></select></label><div class="actions"><a href="' + esc(a.url) + '" target="_blank" rel="noopener">Open employer application ↗</a><button type="button" data-prepare="' + esc(a.id) + '">View prepared details</button></div></article>'
+    ).join("") : '<div class="empty">No tracked applications yet. Use Prepare to Apply on a job to start.</div>';
+    document.querySelectorAll("[data-status]").forEach(s=>s.onchange=()=>updateApplicationStatus(s.dataset.status,s.value).catch(e=>alert(e.message)));
+    document.querySelectorAll("[data-prepare]").forEach(b=>b.onclick=()=>reviewDraft(b.dataset.prepare));
   } catch (e) { $("appList").textContent = e.message; }
 }
 async function createDraft(jobId) {
@@ -141,10 +142,23 @@ async function createDraft(jobId) {
   } catch (e) { alert(e.message); }
 }
 function showDraft(job, obj, id) {
-  $("draftContent").innerHTML = "<p><b>" + esc(job?.title || "Application") + "</b> · " + esc(job?.company || "") + "</p><p class=\"warning\">Review every statement. Resolve missing information and verify India eligibility.</p><div class=\"drafttext\">" + esc(obj.cover_letter || "") + "</div><h3>Missing / verify</h3><ul>" + (obj.missing_information || []).map(x => "<li>" + esc(x) + "</li>").join("") + "</ul><p class=\"hint\">Approval only records your decision and opens the employer page. It does not submit the application.</p><button id=\"approveOpen\">I approve this draft & open employer page</button>";
-  $("approveOpen").onclick = () => approveAndOpen(id, job?.url || "");
+  const p = profile || {};
+  const profileText = ["Name: "+(p.full_name||""),"Email: "+(p.email||""),"Phone: "+(p.phone||""),"Location: "+(p.location||""),"Experience: "+(p.years_experience||""),"Notice period: "+(p.notice_period||""),"Expected CTC: "+(p.expected_ctc||"")].join("\n");
+  $("draftContent").innerHTML = "<p><b>"+esc(job?.title||"Application")+"</b> · "+esc(job?.company||"")+"</p><p class='hint'>The application opens on the employer's website. Copy or download your prepared information, then complete and submit the employer's form yourself.</p><h3>Tailored cover letter</h3><div class='drafttext' id='coverLetterText'>"+esc(obj.cover_letter||"")+"</div><div class='actions'><button type='button' id='copyCover'>Copy cover letter</button></div><h3>Your saved candidate details</h3><pre class='drafttext'>"+esc(profileText)+"</pre><div class='actions'><button type='button' id='copyProfile'>Copy candidate details</button><button type='button' id='getResume'>Download resume</button></div><h3>Check before submitting</h3><ul>"+(obj.missing_information||[]).map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul><p class='hint'>Verify every answer and India eligibility. Nothing is submitted by this app.</p><div class='actions'><button type='button' id='openEmployer'>Open job application ↗</button><button type='button' id='markApplied'>I submitted this application</button></div>";
+  $("copyCover").onclick=()=>copyText(obj.cover_letter||"");
+  $("copyProfile").onclick=()=>copyText(profileText);
+  $("getResume").onclick=()=>downloadResume().catch(e=>alert(e.message));
+  $("openEmployer").onclick=()=>{if(job?.url)window.open(job.url,"_blank","noopener");else alert("Original job URL unavailable.");};
+  $("markApplied").onclick=async()=>{if(!id)return alert("Save the application first.");await updateApplicationStatus(id,"applied");$("draftDialog").close();alert("Marked as applied. This is your manual status record, not employer confirmation.");};
   $("draftDialog").showModal();
 }
+async function copyText(value) { try { await navigator.clipboard.writeText(value); alert("Copied to clipboard."); } catch { alert("Clipboard blocked. Select and copy the text manually."); } }
+async function updateApplicationStatus(id,status) {
+  const a=applications.find(x=>x.id===id); if(!a)return;
+  await api("/api/applications",{method:"POST",body:JSON.stringify({id,job_id:a.job_id,status,draft_text:a.draft_text||"",missing_fields:JSON.parse(a.missing_fields_json||"[]"),notes:a.notes||""})});
+  await loadApps();
+}
+
 window.approveAndOpen = async (id, url) => {
   if (!id) return alert("Save this draft first.");
   if (!confirm("You are approving this draft for your own review on the employer website. Nothing will be submitted automatically. Continue?")) return;
