@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check JavaScript syntax
+        run: node --check worker/index.js && node --check web/app.js
       - uses: actions/setup-node@v4
         with:
           node-version: 22
