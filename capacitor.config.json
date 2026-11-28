@@ -1,0 +1,6 @@
+{
+  "appId": "com.aijobhunter.app",
+  "appName": "AI Job Hunter",
+  "webDir": "web",
+  "server": { "androidScheme": "https" }
+}
