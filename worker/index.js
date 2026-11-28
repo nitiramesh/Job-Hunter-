@@ -94,7 +94,17 @@ async function handle(req, env) {
       .bind(aid,a.job_id,a.status||"draft",a.draft_text||"",JSON.stringify(a.missing_fields||[]),a.notes||"",stamp,stamp).run();
     return json({ok:true,id:aid});
   }
-  const approvalMatch=path.match(/^\\/api\\/applications\\/([^/]+)\\/approve$/);\n  if(approvalMatch && req.method==="POST") {\n    const body=await req.json();\n    if(body.confirmation!=="I_APPROVE_THIS_APPLICATION") return json({error:"Explicit approval confirmation required."},400);\n    const stamp=now(), appId=decodeURIComponent(approvalMatch[1]);\n    const app=await env.DB.prepare("SELECT id FROM applications WHERE id=?").bind(appId).first();\n    if(!app) return json({error:"Application draft not found."},404);\n    await env.DB.prepare("UPDATE applications SET status='approved_to_apply',user_approved_at=?,updated_at=? WHERE id=?").bind(stamp,stamp,appId).run();\n    return json({ok:true,status:"approved_to_apply",approved_at:stamp,submission_performed:false});\n  }\n  if(path==="/api/draft" && req.method==="POST") {
+  const approvalMatch=path.match(/^\\/api\\/applications\\/([^/]+)\\/approve$/);
+  if(approvalMatch && req.method==="POST") {
+    const body=await req.json();
+    if(body.confirmation!=="I_APPROVE_THIS_APPLICATION") return json({error:"Explicit approval confirmation required."},400);
+    const stamp=now(), appId=decodeURIComponent(approvalMatch[1]);
+    const app=await env.DB.prepare("SELECT id FROM applications WHERE id=?").bind(appId).first();
+    if(!app) return json({error:"Application draft not found."},404);
+    await env.DB.prepare("UPDATE applications SET status='approved_to_apply',user_approved_at=?,updated_at=? WHERE id=?").bind(stamp,stamp,appId).run();
+    return json({ok:true,status:"approved_to_apply",approved_at:stamp,submission_performed:false});
+  }
+  if(path==="/api/draft" && req.method==="POST") {
     const {job_id}=await req.json(); const [p,j]=await Promise.all([env.DB.prepare("SELECT * FROM profile WHERE id=1").first(),env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(job_id).first()]);
     if(!p?.resume_text) return json({error:"Upload and save your resume first."},400);
     if(!j) return json({error:"Job not found"},404);
