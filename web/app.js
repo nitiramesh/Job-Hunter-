@@ -81,19 +81,15 @@ async function saveProfile() {
   } catch (e) { $("profileMsg").textContent = e.message; }
 }
 async function loadResumeMeta() {
-  try {
-    const x = await api("/api/resume");
-    resumeMeta = x.resume || null;
-    $("resumeStored").textContent = resumeMeta ? "Stored securely: " + resumeMeta.filename + " (" + Math.round((resumeMeta.size || 0) / 1024) + " KB)" : "No original resume file stored yet.";
-    $("downloadResume").hidden = !resumeMeta;
-    $("deleteResume").hidden = !resumeMeta;
-  } catch (e) { $("resumeStored").textContent = e.message; }
+  resumeMeta = profile.resume_filename ? { filename: profile.resume_filename } : null;
+  $("resumeStored").textContent = resumeMeta
+    ? "Resume text saved in your profile. Original file stays on your device; select it again when applying."
+    : "No resume selected yet. Choose a file from your device to extract its text.";
+  $("downloadResume").hidden = true;
+  $("deleteResume").hidden = true;
 }
 async function downloadResume() {
-  const r = await fetch(API_BASE + "/api/resume/file", { headers: { "X-App-Key": API_KEY } });
-  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || "Resume download failed"); }
-  const blob = await r.blob(), a = document.createElement("a"), u = URL.createObjectURL(blob);
-  a.href = u; a.download = resumeMeta?.filename || "resume"; a.click(); URL.revokeObjectURL(u);
+  $("resumeFile").click();
 }
 async function uploadResume(file) {
   if (!file) return;
@@ -102,25 +98,22 @@ async function uploadResume(file) {
   if (!allowed.some(ext => file.name.toLowerCase().endsWith(ext))) throw new Error("Supported formats: PDF, DOCX and TXT.");
   let text = "";
   if (file.name.toLowerCase().endsWith(".pdf")) {
-    if (!window.pdfjsLib) throw new Error("PDF reader did not load. You can still upload the file, but text extraction is unavailable.");
+    if (!window.pdfjsLib) throw new Error("PDF reader did not load. Try a TXT or DOCX resume.");
     pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-    for (let i=1;i<=pdf.numPages;i++) { const page=await pdf.getPage(i), c=await page.getTextContent(); text += c.items.map(x=>x.str).join(" ") + "\n"; }
+    for (let i=1;i<=pdf.numPages;i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map(x=>x.str).join(" ") + "\\n";
+    }
   } else if (file.name.toLowerCase().endsWith(".docx")) {
     if (!window.mammoth) throw new Error("DOCX reader did not load. Try PDF or TXT.");
     text = (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value;
   } else text = await file.text();
   $("resumeText").value = text;
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let i=0;i<bytes.length;i+=0x8000) binary += String.fromCharCode(...bytes.subarray(i, i+0x8000));
-  const base64 = btoa(binary);
-  $("profileMsg").textContent = "Uploading original resume securely…";
-  const result = await api("/api/resume", { method: "POST", body: JSON.stringify({ filename: file.name, content_type: file.type || "application/octet-stream", data_base64: base64 }) });
-  resumeMeta = result.resume;
+  resumeMeta = { filename: file.name };
   await saveProfile();
-  await loadResumeMeta();
-  $("profileMsg").textContent = "Resume uploaded and stored. Text extracted into your profile.";
+  $("profileMsg").textContent = "Resume text extracted and saved to your profile. The original file remains on your device and was not uploaded.";
 }
 async function loadApps() {
   try {
@@ -153,7 +146,7 @@ async function createDraft(jobId) {
 function showDraft(job, obj, id) {
   const p = profile || {};
   const profileText = ["Name: "+(p.full_name||""),"Email: "+(p.email||""),"Phone: "+(p.phone||""),"Location: "+(p.location||""),"Experience: "+(p.years_experience||""),"Notice period: "+(p.notice_period||""),"Expected CTC: "+(p.expected_ctc||""),"Skills: "+((p.skills||[]).join(", "))].join("\n");
-  $("draftContent").innerHTML = "<p><b>"+esc(job?.title||"Application")+"</b> · "+esc(job?.company||"")+"</p><p class='hint'>The application opens on the employer's website. Copy or download your prepared information, then complete and submit the employer's form yourself.</p><h3>Tailored cover letter</h3><div class='drafttext' id='coverLetterText'>"+esc(obj.cover_letter||"")+"</div><div class='actions'><button type='button' id='copyCover'>Copy cover letter</button></div><h3>Your saved candidate details</h3><pre class='drafttext'>"+esc(profileText)+"</pre><div class='actions'><button type='button' id='copyProfile'>Copy candidate details</button><button type='button' id='getResume'>Download resume</button></div><h3>Check before submitting</h3><ul>"+(obj.missing_information||[]).map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul><p class='hint'>Verify every answer and India eligibility. Nothing is submitted by this app.</p><div class='actions'><button type='button' id='openEmployer'>Open job application ↗</button><button type='button' id='markApplied'>I submitted this application</button></div>";
+  $("draftContent").innerHTML = "<p><b>"+esc(job?.title||"Application")+"</b> · "+esc(job?.company||"")+"</p><p class='hint'>The application opens on the employer's website. Copy or download your prepared information, then complete and submit the employer's form yourself.</p><h3>Tailored cover letter</h3><div class='drafttext' id='coverLetterText'>"+esc(obj.cover_letter||"")+"</div><div class='actions'><button type='button' id='copyCover'>Copy cover letter</button></div><h3>Your saved candidate details</h3><pre class='drafttext'>"+esc(profileText)+"</pre><div class='actions'><button type='button' id='copyProfile'>Copy candidate details</button><button type='button' id='getResume'>Select resume on device</button></div><h3>Check before submitting</h3><ul>"+(obj.missing_information||[]).map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul><p class='hint'>Verify every answer and India eligibility. Nothing is submitted by this app.</p><div class='actions'><button type='button' id='openEmployer'>Open job application ↗</button><button type='button' id='markApplied'>I submitted this application</button></div>";
   $("copyCover").onclick=()=>copyText(obj.cover_letter||"");
   $("copyProfile").onclick=()=>copyText(profileText);
   $("getResume").onclick=()=>downloadResume().catch(e=>alert(e.message));
@@ -219,12 +212,7 @@ $("shortlistBtn").onclick=()=>{shortlistOnly=!shortlistOnly;$("shortlistBtn").te
 $("refreshBtn").onclick = sync;
 $("saveProfile").onclick = saveProfile;
 $("resumeFile").onchange = async e => { try { await uploadResume(e.target.files[0]); } catch (err) { $("profileMsg").textContent = err.message; alert(err.message); } };
-$("downloadResume").onclick = () => downloadResume().catch(e => alert(e.message));
-$("deleteResume").onclick = async () => {
-  if (!confirm("Delete the stored original resume? Your extracted profile text will remain until you clear it.")) return;
-  try { await api("/api/resume", { method: "DELETE" }); resumeMeta = null; await loadResumeMeta(); $("profileMsg").textContent = "Stored resume deleted."; }
-  catch (e) { alert(e.message); }
-};
+$("downloadResume").onclick = () => downloadResume();
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); $(b.dataset.tab).classList.add("active");
