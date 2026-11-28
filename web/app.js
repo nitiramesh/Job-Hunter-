@@ -1,6 +1,7 @@
 const API_BASE = (localStorage.getItem("jh_api") || "").replace(/\/$/, "");
 const API_KEY = localStorage.getItem("jh_key") || "";
-let jobs = [], profile = {}, applications = [], resumeMeta = null, shortlistOnly = false;
+let jobs = [], profile = {}, applications = [], resumeMeta = null, shortlistOnly = false, currentPage = 1;
+const JOBS_PER_PAGE = 20;
 const $ = id => document.getElementById(id);
 const norm = s => String(s || "").toLowerCase();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -36,17 +37,51 @@ function eligible(job) {
   const remoteIndiaPossible = job.remote_type === "remote" && /india|worldwide|anywhere|asia|apac/.test(loc);
   return role && (india || remoteIndiaPossible);
 }
+function experienceBand(job) {
+  const t = norm([job.title, job.description].join(" "));
+  const values = [];
+  let m;
+  const rangeRe = /(\d{1,2})\s*(?:-|to)\s*(\d{1,2})\s*(?:years?|yrs?)/gi;
+  while ((m = rangeRe.exec(t))) values.push({min:Number(m[1]),max:Number(m[2]),range:true});
+  const plusRe = /(\d{1,2})\s*(?:\+|plus)\s*(?:years?|yrs?)/gi;
+  while ((m = plusRe.exec(t))) values.push({min:Number(m[1]),max:99,range:false});
+  const minRe = /(?:minimum|min\.?|at least)\s*(\d{1,2})\s*(?:years?|yrs?)/gi;
+  while ((m = minRe.exec(t))) values.push({min:Number(m[1]),max:99,range:false});
+  const reqRe = /(?:requires?|requiring|experience)\s*(?:of\s*)?(\d{1,2})\s*(?:years?|yrs?)/gi;
+  while ((m = reqRe.exec(t))) values.push({min:Number(m[1]),max:Number(m[1]),range:true});
+  if (!values.length) return "unknown";
+  values.sort((a,b)=>b.min-a.min);
+  const v=values[0];
+  if (v.min >= 8) return "8plus";
+  if (v.min >= 6) return "6to8";
+  if (v.max <= 2) return "0to2";
+  if (v.min >= 3 && v.min <= 5 && (v.range ? v.max <= 5 : true)) return "3to5";
+  if (v.min <= 5 && v.max <= 5) return "3to5";
+  return "unknown";
+}
 function renderJobs() {
   const q = norm($("search").value);
-  const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j) })).filter(j => !shortlistOnly || (j.match.score >= 75 && j.match.age <= 17))
+  const expFilter = $("experienceFilter")?.value || "3to5";
+  const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j), experience_band: experienceBand(j) }))
+    .filter(j => expFilter === "all" || j.experience_band === expFilter)
+    .filter(j => !shortlistOnly || (j.match.score >= 75 && j.match.age <= 17))
     .filter(j => !q || norm([j.title,j.company,j.location].join(" ")).includes(q))
     .sort((a,b) => b.match.score - a.match.score);
+  const totalPages = Math.max(1, Math.ceil(found.length / JOBS_PER_PAGE));
+  currentPage = Math.min(currentPage, totalPages);
+  const pageJobs = found.slice((currentPage - 1) * JOBS_PER_PAGE, currentPage * JOBS_PER_PAGE);
   renderScanJobLinks();
   $("jobCount").textContent = found.length;
   $("shortCount").textContent = found.filter(j => j.match.score >= 75 && j.match.age <= 17).length;
-  $("jobList").innerHTML = found.length ? found.map(j =>
+  $("jobList").innerHTML = found.length ? pageJobs.map(j =>
     '<article class="job"><div class="jobtop"><div><h3>' + esc(j.title) + '</h3><div>' + esc(j.company) + ' · ' + esc(j.location || "Location not specified") + '</div><div class="meta">' + esc(j.source) + ' · ' + (j.posted_at ? "Posted " + new Date(j.posted_at).toLocaleDateString() : "Posting date unconfirmed") + '</div></div><div class="score">' + j.match.score + '/100</div></div><div class="tags"><span class="tag">' + esc(j.remote_type || "Work mode unknown") + '</span><span class="tag">' + esc(j.salary_text || "Salary undisclosed") + '</span><span class="tag">' + (j.match.age <= 17 ? "Recent" : "Date unconfirmed/older") + '</span></div><p class="meta">' + esc(j.match.evidence.join(" • ") || "Limited match evidence") + '</p><div class="actions"><a href="' + esc(j.url) + '" target="_blank" rel="noopener">View original posting ↗</a><button data-savejob="' + esc(j.id) + '" class="ghost">Save job</button><button data-draft="' + esc(j.id) + '">Prepare to Apply</button></div><p class="meta warning">India eligibility: ' + esc(j.country_eligibility || "Unconfirmed") + ' · Verify on employer site.</p></article>'
   ).join("") : '<div class="empty">No qualifying jobs found in the scanned sources. Switch to all matching jobs to inspect undated or lower-scoring results.</div>';
+  const pager = $("pagination");
+  if (pager) pager.innerHTML = found.length > JOBS_PER_PAGE
+    ? '<button type="button" class="ghost" id="prevPage" '+(currentPage===1?'disabled':'')+'>Previous</button><span>Page '+currentPage+' of '+totalPages+' · '+found.length+' jobs</span><button type="button" class="ghost" id="nextPage" '+(currentPage===totalPages?'disabled':'')+'>Next</button>'
+    : (found.length ? '<span>'+found.length+' jobs</span>' : '');
+  if ($("prevPage")) $("prevPage").onclick = () => { currentPage--; renderJobs(); };
+  if ($("nextPage")) $("nextPage").onclick = () => { currentPage++; renderJobs(); };
   document.querySelectorAll("[data-draft]").forEach(b => b.addEventListener("click", () => createDraft(b.dataset.draft)));
   document.querySelectorAll("[data-savejob]").forEach(b => b.addEventListener("click", () => saveJob(b.dataset.savejob)));
 }
@@ -181,8 +216,9 @@ async function reviewDraft(id) {
   showDraft(job, { cover_letter: a.draft_text, missing_information: missing }, id);
 }
 
-$("search").addEventListener("input", renderJobs);
-$("shortlistBtn").textContent="Show shortlist ≥75"; $("shortlistBtn").onclick=()=>{shortlistOnly=!shortlistOnly;$("shortlistBtn").textContent=shortlistOnly?"Show all matching jobs":"Show shortlist ≥75";renderJobs();};
+$("search").addEventListener("input", () => { currentPage = 1; renderJobs(); });
+if ($("experienceFilter")) $("experienceFilter").addEventListener("change", () => { currentPage = 1; renderJobs(); });
+$("shortlistBtn").textContent="Show shortlist ≥75"; $("shortlistBtn").onclick=()=>{currentPage=1;shortlistOnly=!shortlistOnly;$("shortlistBtn").textContent=shortlistOnly?"Show all matching jobs":"Show shortlist ≥75";renderJobs();};
 $("refreshBtn").onclick = sync;
 $("saveProfile").onclick = saveProfile;
 $("resumeFile").onchange = async e => { try { await uploadResume(e.target.files[0]); } catch (err) { $("profileMsg").textContent = err.message; alert(err.message); } };
