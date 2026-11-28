@@ -38,11 +38,11 @@ function eligible(job) {
 }
 function renderJobs() {
   const q = norm($("search").value);
-  const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j) })).filter(j => !shortlistOnly || j.match.score >= 75)
+  const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j) })).filter(j => !shortlistOnly || (j.match.score >= 75 && j.match.age <= 17))
     .filter(j => !q || norm([j.title,j.company,j.location].join(" ")).includes(q))
     .sort((a,b) => b.match.score - a.match.score);
   $("jobCount").textContent = found.length;
-  $("shortCount").textContent = found.filter(j => j.match.score >= 75).length;
+  $("shortCount").textContent = found.filter(j => j.match.score >= 75 && j.match.age <= 17).length;
   $("jobList").innerHTML = found.length ? found.map(j =>
     '<article class="job"><div class="jobtop"><div><h3>' + esc(j.title) + '</h3><div>' + esc(j.company) + ' · ' + esc(j.location || "Location not specified") + '</div><div class="meta">' + esc(j.source) + ' · ' + (j.posted_at ? "Posted " + new Date(j.posted_at).toLocaleDateString() : "Posting date unconfirmed") + '</div></div><div class="score">' + j.match.score + '/100</div></div><div class="tags"><span class="tag">' + esc(j.remote_type || "Work mode unknown") + '</span><span class="tag">' + esc(j.salary_text || "Salary undisclosed") + '</span><span class="tag">' + (j.match.age <= 17 ? "Recent" : "Date unconfirmed/older") + '</span></div><p class="meta">' + esc(j.match.evidence.join(" • ") || "Limited match evidence") + '</p><div class="actions"><a href="' + esc(j.url) + '" target="_blank" rel="noopener">View original posting ↗</a><button data-savejob="' + esc(j.id) + '" class="ghost">Save job</button><button data-draft="' + esc(j.id) + '">Prepare to Apply</button></div><p class="meta warning">India eligibility: ' + esc(j.country_eligibility || "Unconfirmed") + ' · Verify on employer site.</p></article>'
   ).join("") : '<div class="empty">No matching jobs found in the currently connected public feeds.</div>';
