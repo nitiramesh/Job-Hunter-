@@ -1,6 +1,6 @@
 const API_BASE = (localStorage.getItem("jh_api") || "").replace(/\/$/, "");
 const API_KEY = localStorage.getItem("jh_key") || "";
-let jobs = [], profile = {}, applications = [], resumeMeta = null, shortlistOnly = false;
+let jobs = [], profile = {}, applications = [], resumeMeta = null, shortlistOnly = true;
 const $ = id => document.getElementById(id);
 const norm = s => String(s || "").toLowerCase();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -52,7 +52,9 @@ function renderJobs() {
 async function loadJobs() { const x = await api("/api/jobs?limit=300"); jobs = x.jobs || []; renderJobs(); }
 async function sync() {
   $("refreshBtn").disabled = true; $("refreshBtn").textContent = "Searching…";
-  try { const x = await api("/api/sync", { method: "POST", body: "{}" }); await loadJobs(); const ok = (x.sources || []).filter(s => s.ok).length; const bad = (x.sources || []).filter(s => !s.ok).length; alert("Discovery finished: " + x.discovered + " listings received. " + ok + " source endpoints responded; " + bad + " were unavailable or unknown board slugs. See source errors in the API response."); }
+  try { const x = await api("/api/sync", { method: "POST", body: "{}" }); await loadJobs(); const ok = (x.sources || []).filter(s => s.ok).length; const bad = (x.sources || []).filter(s => !s.ok).length; const report=(x.sources||[]).map(s=>(s.ok?"✓ ":"✕ ")+s.source+(s.ok?" ("+(s.count||0)+")":": "+(s.error||"unavailable"))).join("\\n");
+    if($("sourceStatus")) $("sourceStatus").textContent=report;
+    alert("Discovery finished: "+x.discovered+" listings received. "+ok+" source endpoints responded; "+bad+" unavailable. See the source report on the Discover screen."); }
   catch (e) { alert(e.message); }
   finally { $("refreshBtn").disabled = false; $("refreshBtn").textContent = "Refresh jobs"; }
 }
@@ -206,7 +208,7 @@ $("openBoardSearches").onclick=()=>{
 renderBoardLinks();
 
 $("search").addEventListener("input", renderJobs);
-$("shortlistBtn").onclick=()=>{shortlistOnly=!shortlistOnly;$("shortlistBtn").textContent=shortlistOnly?"Show all matching jobs":"Show shortlist ≥75";renderJobs();};
+$("shortlistBtn").textContent="Show all matching jobs"; $("shortlistBtn").onclick=()=>{shortlistOnly=!shortlistOnly;$("shortlistBtn").textContent=shortlistOnly?"Show all matching jobs":"Show shortlist ≥75";renderJobs();};
 $("refreshBtn").onclick = sync;
 $("saveProfile").onclick = saveProfile;
 $("resumeFile").onchange = async e => { try { await uploadResume(e.target.files[0]); } catch (err) { $("profileMsg").textContent = err.message; alert(err.message); } };
