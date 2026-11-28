@@ -1,6 +1,6 @@
 const API_BASE = (localStorage.getItem("jh_api") || "").replace(/\/$/, "");
 const API_KEY = localStorage.getItem("jh_key") || "";
-let jobs = [], profile = {}, applications = [], resumeMeta = null;
+let jobs = [], profile = {}, applications = [], resumeMeta = null, shortlistOnly = false;
 const $ = id => document.getElementById(id);
 const norm = s => String(s || "").toLowerCase();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -38,7 +38,7 @@ function eligible(job) {
 }
 function renderJobs() {
   const q = norm($("search").value);
-  const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j) }))
+  const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j) })).filter(j => !shortlistOnly || j.match.score >= 75)
     .filter(j => !q || norm([j.title,j.company,j.location].join(" ")).includes(q))
     .sort((a,b) => b.match.score - a.match.score);
   $("jobCount").textContent = found.length;
@@ -132,6 +132,14 @@ async function loadApps() {
     document.querySelectorAll("[data-prepare]").forEach(b=>b.onclick=()=>reviewDraft(b.dataset.prepare));
   } catch (e) { $("appList").textContent = e.message; }
 }
+async function saveJob(jobId) {
+  try {
+    const job=jobs.find(j=>j.id===jobId); if(!job)return;
+    const existing=applications.find(a=>a.job_id===jobId);
+    await api("/api/applications",{method:"POST",body:JSON.stringify({id:existing?.id,job_id:jobId,status:"saved",draft_text:existing?.draft_text||"",missing_fields:existing?JSON.parse(existing.missing_fields_json||"[]"):[],notes:existing?.notes||""})});
+    await loadApps(); alert("Job saved to your application tracker.");
+  } catch(e) { alert(e.message); }
+}
 async function createDraft(jobId) {
   try {
     const result = await api("/api/draft", { method: "POST", body: JSON.stringify({ job_id: jobId }) });
@@ -150,6 +158,7 @@ function showDraft(job, obj, id) {
   $("getResume").onclick=()=>downloadResume().catch(e=>alert(e.message));
   $("openEmployer").onclick=()=>{if(job?.url)window.open(job.url,"_blank","noopener");else alert("Original job URL unavailable.");};
   $("markApplied").onclick=async()=>{if(!id)return alert("Save the application first.");await updateApplicationStatus(id,"applied");$("draftDialog").close();alert("Marked as applied. This is your manual status record, not employer confirmation.");};
+  $("draftContent").innerHTML += "<h3>Application checklist</h3><label><input type='checkbox'> Resume attached and current</label><label><input type='checkbox'> Cover letter reviewed and tailored</label><label><input type='checkbox'> Location and India work eligibility confirmed</label><label><input type='checkbox'> Salary and notice-period answers checked</label><label><input type='checkbox'> Employer questions and required attachments completed</label><label><input type='checkbox'> Application submitted on employer website</label>";
   $("draftDialog").showModal();
 }
 async function copyText(value) { try { await navigator.clipboard.writeText(value); alert("Copied to clipboard."); } catch { alert("Clipboard blocked. Select and copy the text manually."); } }
@@ -205,6 +214,7 @@ $("openBoardSearches").onclick=()=>{
 renderBoardLinks();
 
 $("search").addEventListener("input", renderJobs);
+$("shortlistBtn").onclick=()=>{shortlistOnly=!shortlistOnly;$("shortlistBtn").textContent=shortlistOnly?"Show all matching jobs":"Show shortlist ≥75";renderJobs();};
 $("refreshBtn").onclick = sync;
 $("saveProfile").onclick = saveProfile;
 $("resumeFile").onchange = async e => { try { await uploadResume(e.target.files[0]); } catch (err) { $("profileMsg").textContent = err.message; alert(err.message); } };
