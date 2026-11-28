@@ -69,7 +69,10 @@ async function saveProfile() {
   for (const k of ["full_name","email","phone","location","years_experience","notice_period","expected_ctc"]) p[k] = $(k).value;
   p.resume_text = $("resumeText").value;
   p.resume_filename = resumeMeta?.filename || profile.resume_filename || "";
+  const knownSkills = [".net","c#","asp.net","asp.net core","sql","angular","typescript","javascript","azure","rest api","microservices","full stack","react","html","css","entity framework","ef core","git","docker","kubernetes","aws","azure devops"];
+  if (!profile.skills?.length && p.resume_text) profile.skills = knownSkills.filter(s => norm(p.resume_text).includes(norm(s)));
   p.skills = profile.skills || [];
+  if ($("skillsDetected")) $("skillsDetected").textContent = p.skills.length ? "Skills detected in resume: " + p.skills.join(", ") : "No skills detected automatically. Add them to your resume text or review manually.";
   try {
     await api("/api/profile", { method: "POST", body: JSON.stringify(p) });
     profile = { ...profile, ...p }; $("profileMsg").textContent = "Profile and extracted resume text saved.";
