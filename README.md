@@ -9,7 +9,7 @@ Android-capable job-search app with a mobile web interface, Cloudflare Worker AP
 - Role/location filtering and a transparent 0–100 heuristic match score. Remote roles are only shown when the feed location suggests India, worldwide, anywhere, Asia or APAC; confirm eligibility with the employer.
 - Resume upload for PDF, DOCX and TXT (8 MB maximum). Original file is stored privately in Cloudflare R2; extracted text and profile fields are saved in D1. Resume download and deletion are authenticated.
 - PDF and DOCX text extraction in the browser; basic resume-supported skill detection for matching.
-- Application cover-letter drafts, missing-information notes and an explicit approval gate. Approval opens the employer's application page; the app does not submit forms or bypass CAPTCHA.
+- Manual application workflow: listings link to their original application pages. No automatic application submission is performed.
 - Scheduled public-feed refresh at 09:00 India time Monday–Saturday (03:30 UTC).
 
 ## Cloudflare setup (free-tier path)
@@ -32,7 +32,7 @@ In GitHub, open Actions → Build Android APK → Run workflow. When the run suc
 
 ## Important limits
 
-This is broader discovery, not literally every job board. LinkedIn, Naukri, Indeed, Glassdoor and others may require official partner access, user login or prohibit automated collection. They are not directly scraped. Add employer ATS board slugs where publicly exposed, and use manual links/import for restricted sources. Posting dates, salary and India eligibility remain unconfirmed when the source does not provide evidence. The app does not bypass those restrictions. Posting dates, salary and India eligibility remain unconfirmed when the source does not provide evidence. The user must review each draft and submit applications on the employer's site.
+The Discover screen also provides targeted domain-specific searches for LinkedIn, Naukri, Indeed, Wellfound, Hirist, Instahyre, Cutshort, Foundit, Shine, Google Jobs, Glassdoor, AmbitionBox, Michael Page, FlexJobs, Collaborator and RemoteJobs.io, plus Greenhouse, Lever and Ashby boards. These links open search-engine results restricted to the named domain; they are user-initiated searches, not automated crawlers. Restricted sites are not scraped. The connected public feeds/ATS endpoints are what the automatic refresh counts. Posting dates, salary and India eligibility remain unconfirmed when the source does not provide evidence. The app does not bypass those restrictions. Posting dates, salary and India eligibility remain unconfirmed when the source does not provide evidence. The user must review each draft and submit applications on the employer's site.
 
 ## Privacy
 
