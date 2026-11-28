@@ -54,12 +54,3 @@ CREATE INDEX IF NOT EXISTS idx_jobs_posted ON jobs(posted_at);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_apps_job ON applications(job_id);
 
-
-CREATE TABLE IF NOT EXISTS resume_files (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  object_key TEXT NOT NULL,
-  filename TEXT NOT NULL,
-  content_type TEXT NOT NULL,
-  size INTEGER NOT NULL,
-  updated_at TEXT NOT NULL
-);
