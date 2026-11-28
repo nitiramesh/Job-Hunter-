@@ -80,6 +80,44 @@ async function handle(req, env) {
       .bind(p.full_name||"",p.email||"",p.phone||"",p.location||"Bengaluru, India",p.years_experience||"",p.notice_period||"",p.expected_ctc||"12-15 LPA",JSON.stringify(p.skills||[]),p.resume_text||"",p.resume_filename||"",stamp).run();
     return json({ok:true,updated_at:stamp});
   }
+  if(path==="/api/resume" && req.method==="GET") {
+    const file=await env.DB.prepare("SELECT filename,content_type,size,updated_at FROM resume_files WHERE id=1").first();
+    return json({resume:file||null});
+  }
+  if(path==="/api/resume" && req.method==="POST") {
+    if(!env.RESUMES) return json({error:"Resume storage is not configured. Create the Cloudflare R2 bucket and add the RESUMES binding."},503);
+    const body=await req.json();
+    const filename=String(body.filename||"resume").replace(/[^\w.\-() ]/g,"_").slice(0,120);
+    const ext=filename.toLowerCase().split(".").pop();
+    const types={pdf:"application/pdf",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",txt:"text/plain"};
+    if(!types[ext]) return json({error:"Only PDF, DOCX and TXT resumes are supported."},400);
+    if(typeof body.data_base64!=="string" || body.data_base64.length>11500000) return json({error:"Resume file is missing or exceeds the 8 MB limit."},400);
+    let bytes;
+    try { const raw=atob(body.data_base64); bytes=new Uint8Array(raw.length); for(let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i); }
+    catch { return json({error:"Resume upload is not valid base64 data."},400); }
+    if(bytes.byteLength>8*1024*1024) return json({error:"Resume file exceeds the 8 MB limit."},400);
+    const type=types[ext], key="candidate/resume/current";
+    await env.RESUMES.put(key,bytes,{httpMetadata:{contentType:type,contentDisposition:"attachment; filename=\""+filename.replace(/["\\]/g,"")+"\""}});
+    const stamp=now();
+    await env.DB.prepare("INSERT INTO resume_files(id,object_key,filename,content_type,size,updated_at) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET object_key=excluded.object_key,filename=excluded.filename,content_type=excluded.content_type,size=excluded.size,updated_at=excluded.updated_at")
+      .bind(key,filename,type,bytes.byteLength,stamp).run();
+    return json({ok:true,resume:{filename,content_type:type,size:bytes.byteLength,updated_at:stamp}});
+  }
+  if(path==="/api/resume/file" && req.method==="GET") {
+    if(!env.RESUMES) return json({error:"Resume storage is not configured."},503);
+    const meta=await env.DB.prepare("SELECT object_key,filename,content_type FROM resume_files WHERE id=1").first();
+    if(!meta) return json({error:"No stored resume found."},404);
+    const obj=await env.RESUMES.get(meta.object_key);
+    if(!obj) return json({error:"Stored resume file is missing."},404);
+    return new Response(obj.body,{headers:{...cors,"Content-Type":meta.content_type,"Content-Disposition":"attachment; filename=\""+meta.filename.replace(/["\\]/g,"")+"\"","Cache-Control":"private, no-store"}});
+  }
+  if(path==="/api/resume" && req.method==="DELETE") {
+    if(!env.RESUMES) return json({error:"Resume storage is not configured."},503);
+    const meta=await env.DB.prepare("SELECT object_key FROM resume_files WHERE id=1").first();
+    if(meta) await env.RESUMES.delete(meta.object_key);
+    await env.DB.prepare("DELETE FROM resume_files WHERE id=1").run();
+    return json({ok:true});
+  }
   if(path==="/api/sync" && req.method==="POST") {
     const jobs=await discover(), saved=await saveJobs(env,jobs); return json({ok:true,discovered:jobs.length,saved,at:now()});
   }
