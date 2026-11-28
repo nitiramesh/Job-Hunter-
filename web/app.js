@@ -169,44 +169,6 @@ async function reviewDraft(id) {
   showDraft(job, { cover_letter: a.draft_text, missing_information: missing }, id);
 }
 
-const JOB_BOARDS = [
-  ["LinkedIn","linkedin.com/jobs"],
-  ["Naukri","naukri.com"],
-  ["Indeed","in.indeed.com/jobs"],
-  ["Wellfound","wellfound.com/jobs"],
-  ["Hirist","hirist.com"],
-  ["Instahyre","instahyre.com"],
-  ["Cutshort","cutshort.io/jobs"],
-  ["Foundit","foundit.in"],
-  ["Shine","shine.com"],
-  ["Google Jobs","google.com/search?ibp=htl;jobs"],
-  ["Glassdoor","glassdoor.co.in/Job"],
-  ["AmbitionBox","ambitionbox.com"],
-  ["Michael Page","michaelpage.co.in"],
-  ["FlexJobs","flexjobs.com"],
-  ["Collaborator","collaborator.pro"],
-  ["RemoteJobs.io","remotejobs.io"],
-  ["Greenhouse boards","boards.greenhouse.io"],
-  ["Lever boards","jobs.lever.co"],
-  ["Ashby boards","jobs.ashbyhq.com"]
-];
-function renderBoardLinks() {
-  const q = $("boardQuery").value.trim();
-  $("boardLinks").innerHTML = JOB_BOARDS.map(([name,base]) => {
-    const url = "https://www.google.com/search?q=" + encodeURIComponent("site:" + base + " " + q);
-    return '<a class="board-link" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(name) + ' ↗</a>';
-  }).join("");
-}
-$("boardQuery").addEventListener("input",renderBoardLinks);
-$("openBoardSearches").onclick=()=>{
-  renderBoardLinks();
-  const urls=JOB_BOARDS.map(([name,base])=>"https://www.google.com/search?q="+encodeURIComponent("site:"+base+" "+$("boardQuery").value.trim()));
-  let opened=0;
-  for(const url of urls){const win=window.open(url,"_blank","noopener");if(win)opened++;}
-  if(opened<urls.length) alert("Your browser blocked some tabs. Allow pop-ups for this app, or open the individual board links below.");
-};
-renderBoardLinks();
-
 $("search").addEventListener("input", renderJobs);
 $("shortlistBtn").textContent="Show all matching jobs"; $("shortlistBtn").onclick=()=>{shortlistOnly=!shortlistOnly;$("shortlistBtn").textContent=shortlistOnly?"Show all matching jobs":"Show shortlist ≥75";renderJobs();};
 $("refreshBtn").onclick = sync;
