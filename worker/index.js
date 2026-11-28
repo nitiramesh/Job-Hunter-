@@ -9,7 +9,7 @@ const norm = s => String(s || "").toLowerCase();
 const cors = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"Content-Type, X-App-Key", "Access-Control-Allow-Methods":"GET,POST,OPTIONS" };
 function json(data, status=200) { return new Response(JSON.stringify(data), {status, headers:{...cors,"Content-Type":"application/json"}}); }
 function cleanUrl(u) { try { const x=new URL(u); ["utm_source","utm_medium","utm_campaign","ref","source"].forEach(k=>x.searchParams.delete(k)); x.hash=""; return x.toString(); } catch { return u || ""; } }
-function freshness(date) { if(date===null || date===undefined || date==="") return null; let v=date; if(typeof v==="string" && /^\d{10,13}$/.test(v)) v=Number(v); if(typeof v==="number") v=v<100000000000? v*1000 : v; const d=new Date(v); return Number.isNaN(+d)?null:d.toISOString(); }
+function freshness(date) { if(date===null || date===undefined || date==="") return null; let v=date; if(typeof v==="string" && /^\\d{10,13}$/.test(v)) v=Number(v); if(typeof v==="number") v=v<100000000000? v*1000 : v; if(typeof v==="string"){const rel=v.match(/(\\d+)\\s+(hour|day|week)s?\\s+ago/i);if(rel){const n=Number(rel[1]),unit=rel[2].toLowerCase();return new Date(Date.now()-n*(unit==="hour"?3600000:unit==="day"?86400000:604800000)).toISOString();}if(/^today$/i.test(v))return new Date().toISOString();if(/^yesterday$/i.test(v))return new Date(Date.now()-86400000).toISOString();} const d=new Date(v); return Number.isNaN(+d)?null:d.toISOString(); }
 function parseSalary(s) {
   const t=String(s||""); const m=t.match(/(\d[\d,.]*)\s*(?:-|to)\s*(\d[\d,.]*)\s*(k|lpa|lakhs?|usd|eur)?/i);
   if(!m) return {min:null,max:null,currency:null};
