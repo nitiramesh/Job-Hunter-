@@ -12,3 +12,7 @@ crons = ["30 3 * * 1-6"]
 
 [vars]
 APP_NAME = "AI Job Hunter"
+
+[[r2_buckets]]
+binding = "RESUMES"
+bucket_name = "ai-job-hunter-resumes"
