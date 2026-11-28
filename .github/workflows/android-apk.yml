@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["web/**", "capacitor.config.json", ".github/workflows/android-apk.yml"]
+    paths: ["web/**", "worker/**", "schema.sql", "wrangler.toml", "capacitor.config.json", ".github/workflows/android-apk.yml"]
 permissions:
   contents: read
 jobs:
