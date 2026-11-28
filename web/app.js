@@ -174,7 +174,7 @@ $("shortlistBtn").textContent="Show all matching jobs"; $("shortlistBtn").onclic
 $("refreshBtn").onclick = sync;
 $("saveProfile").onclick = saveProfile;
 $("resumeFile").onchange = async e => { try { await uploadResume(e.target.files[0]); } catch (err) { $("profileMsg").textContent = err.message; alert(err.message); } };
-$("downloadResume").onclick = () => downloadResume();
+if ($("downloadResume")) $("downloadResume").onclick = () => downloadResume();
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); $(b.dataset.tab).classList.add("active");
