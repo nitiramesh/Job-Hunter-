@@ -48,13 +48,64 @@ async function fetchJson(url) {
   if(!r.ok) throw new Error("HTTP "+r.status);
   return r.json();
 }
+
+const SEARCH_BOARD_GROUPS = [
+  ["LinkedIn","linkedin.com"],["Naukri","naukri.com"],["Indeed","in.indeed.com"],["Wellfound","wellfound.com"],
+  ["Hirist","hirist.com"],["Instahyre","instahyre.com"],["Cutshort","cutshort.io"],["Foundit","foundit.in"],
+  ["Shine","shine.com"],["Glassdoor","glassdoor.co.in"],["AmbitionBox","ambitionbox.com"],["Michael Page","michaelpage.co.in"],
+  ["FlexJobs","flexjobs.com"],["Collaborator","collaborator.pro"],["RemoteJobs.io","remotejobs.io"]
+];
+async function discoverSearchEngine(env) {
+  if (!env.SERPAPI_KEY) return {jobs:[],stats:[{source:"Job-board search (SerpAPI)",ok:false,configured:false,error:"Add SERPAPI_KEY to enable internal searches across the listed boards and Google Jobs."}]};
+  const groups=[SEARCH_BOARD_GROUPS.slice(0,4),SEARCH_BOARD_GROUPS.slice(4,8),SEARCH_BOARD_GROUPS.slice(8,12),SEARCH_BOARD_GROUPS.slice(12,15)];
+  const jobs=[],stats=[];
+  const query=env.JOB_SEARCH_QUERY || '"senior .NET" OR "Angular" OR "full stack" Bengaluru India remote';
+  const requests=groups.map(async(group,i)=>{
+    const sites=group.map(x=>"site:"+x[1]).join(" OR ");
+    const endpoint=new URL("https://serpapi.com/search.json");
+    endpoint.searchParams.set("engine","google");
+    endpoint.searchParams.set("q",query+" {"+sites+"}");
+    endpoint.searchParams.set("api_key",env.SERPAPI_KEY);
+    endpoint.searchParams.set("num","10");
+    try {
+      const body=await fetchJson(endpoint.toString());
+      const rows=(body.organic_results||[]).map(x=>{
+        const host=(()=>{try{return new URL(x.link).hostname.replace(/^www\\./,"")}catch{return ""}})();
+        const board=group.find(b=>host===b[1]||host.endsWith("."+b[1]))?.[0] || "Job-board search";
+        const title=String(x.title||"");
+        const m=title.match(/^(.+?)\\s+(?:at|@|–|-)\\s+(.+)$/);
+        return normalize({title:m?m[1]:title,company:m?m[2]:board,location:"",description:x.snippet||"",url:x.link}, "Search / "+board);
+      }).filter(Boolean);
+      jobs.push(...rows);stats.push({source:"Search / "+group.map(x=>x[0]).join(", "),ok:true,count:rows.length});
+    } catch(e) { stats.push({source:"Search / "+group.map(x=>x[0]).join(", "),ok:false,error:String(e).slice(0,160)}); }
+  });
+  requests.push((async()=>{
+    const endpoint=new URL("https://serpapi.com/search.json");
+    endpoint.searchParams.set("engine","google_jobs");
+    endpoint.searchParams.set("q",query+" India remote");
+    endpoint.searchParams.set("api_key",env.SERPAPI_KEY);
+    try {
+      const body=await fetchJson(endpoint.toString());
+      const rows=(body.jobs_results||[]).map(x=>normalize({
+        title:x.title,company:x.company_name,location:x.location,description:x.description,
+        url:x.apply_options?.[0]?.link || x.related_links?.[0]?.link || "",
+        created_at:x.detected_extensions?.posted_at,
+        remote:x.detected_extensions?.work_from_home?"remote":""
+      },"Google Jobs"));
+      jobs.push(...rows.filter(Boolean));stats.push({source:"Google Jobs",ok:true,count:rows.length});
+    } catch(e) { stats.push({source:"Google Jobs",ok:false,error:String(e).slice(0,160)}); }
+  })());
+  await Promise.all(requests);
+  return {jobs,stats};
+}
+
 async function discover(env) {
   const all=[], stats=[];
   const collect=async(name,fn)=>{
     try { const rows=await fn(); all.push(...rows.filter(Boolean)); stats.push({source:name,ok:true,count:rows.length}); }
     catch(e) { stats.push({source:name,ok:false,error:String(e).slice(0,160)}); }
   };
-  await Promise.all(SOURCES.map(s=>collect(s.name,async()=>{
+  const searchResults=await discoverSearchEngine(env); all.push(...searchResults.jobs); stats.push(...searchResults.stats);\n  await Promise.all(SOURCES.map(s=>collect(s.name,async()=>{
     const body=await fetchJson(s.url), arr=Array.isArray(body)?body:(body.jobs || body.data || body.jobListings || []);
     return arr.map(item=>normalize(item,s.name));
   })));
