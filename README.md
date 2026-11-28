@@ -1,37 +1,39 @@
 # AI Job Hunter
 
-A mobile-first PWA + Cloudflare Worker/D1 backend for a single-candidate job search. It is designed around the user's Bengaluru/India-remote criteria and an assisted application workflow.
+Android-capable job-search app with a mobile web interface, Cloudflare Worker API, D1 database and private R2 resume storage.
 
-## What is implemented
-- Scheduled discovery from public job APIs (Arbeitnow, Remotive, Jobicy) plus manual job URL/import.
-- Dedupe by canonical URL, freshness checks, role/location/remote filters, and transparent 0–100 matching.
-- Original resume upload to a private Cloudflare R2 bucket (PDF, DOCX, TXT; 8 MB limit), with authenticated download/delete and extracted text saved to D1. PDF.js and Mammoth handle local text extraction.
-- Profile data and extracted resume text persist in Cloudflare D1. Gemini is optional for AI-assisted cover-letter drafting; without a Gemini key, the app uses a clearly labelled conservative template.
-- Application drafts and a hard approval gate. The app never submits applications: it opens the employer's application page only after the user reviews the draft. CAPTCHA and platform controls are never bypassed.
-- Cloudflare Worker API, D1 persistence, and a 9:00 AM IST Monday–Saturday cron (03:30 UTC).
-- Installable PWA.
+## Included features
 
-## Important source limitations
-Job-board APIs and public feeds do not expose every listing from LinkedIn, Naukri, Indeed, Glassdoor, etc. Those sites may restrict scraping/automation. This app uses public APIs, employer career pages, and user-supplied links; it does not scrape logged-in pages or claim comprehensive coverage. Eligibility and salary are marked unknown unless the source explicitly provides them. The user must verify the employer's application page before applying.
+- Mobile-first job dashboard and Android debug APK workflow.
+- Public job discovery feeds: Arbeitnow, Remotive and Jobicy. Coverage is limited to listings those feeds expose.
+- Role/location filtering and a transparent 0–100 heuristic match score. Remote roles are only shown when the feed location suggests India, worldwide, anywhere, Asia or APAC; confirm eligibility with the employer.
+- Resume upload for PDF, DOCX and TXT (8 MB maximum). Original file is stored privately in Cloudflare R2; extracted text and profile fields are saved in D1. Resume download and deletion are authenticated.
+- PDF and DOCX text extraction in the browser; basic resume-supported skill detection for matching.
+- Application cover-letter drafts, missing-information notes and an explicit approval gate. Approval opens the employer's application page; the app does not submit forms or bypass CAPTCHA.
+- Scheduled public-feed refresh at 09:00 India time Monday–Saturday (03:30 UTC).
 
-## Deploy (free-tier path)
-1. Create a Cloudflare account.
-2. Install Wrangler: `npm install` then `npx wrangler login`.
-3. Create D1: `npx wrangler d1 create ai-job-hunter`; copy the returned database_id into `wrangler.toml`.
-4. Create the private R2 bucket: `npx wrangler r2 bucket create ai-job-hunter-resumes`.
-5. Apply schema: `npx wrangler d1 execute ai-job-hunter --remote --file=./schema.sql`.
-6. Set secrets: `npx wrangler secret put APP_ACCESS_KEY` (choose a long random key). Optional: `npx wrangler secret put GEMINI_API_KEY` (Google AI Studio key).
-7. Deploy API: `npx wrangler deploy`.
-5. Set secrets: `npx wrangler secret put APP_ACCESS_KEY` (choose a long random key). Optional: `npx wrangler secret put GEMINI_API_KEY` (Google AI Studio key).
-6. Deploy API: `npx wrangler deploy`.
-7. In `web/app.js`, set `API_BASE` to the deployed Worker URL, then publish the `web/` folder using Cloudflare Pages (or GitHub Pages). For GitHub Pages, the repository workflow can publish it after Pages is enabled.
-8. Open the PWA, enter the same access key, upload your resume, and save your profile details.
+## Cloudflare setup (free-tier path)
 
-## Local development
-`npm install`, `npm run dev`. Worker local D1 uses the schema in `schema.sql`.
+1. Install Node.js, then run `npm install` and `npx wrangler login`.
+2. Create the D1 database: `npx wrangler d1 create ai-job-hunter`. Copy its `database_id` into `wrangler.toml`, replacing the placeholder.
+3. Create the R2 bucket: `npx wrangler r2 bucket create ai-job-hunter-resumes`.
+4. Apply the database schema: `npx wrangler d1 execute ai-job-hunter --remote --file=./schema.sql`.
+5. Set a long private app key: `npx wrangler secret put APP_ACCESS_KEY`.
+6. Optional: set `GEMINI_API_KEY` to enable AI-assisted cover-letter drafting. Without it, the app uses a conservative non-AI draft template.
+7. Deploy the API: `npx wrangler deploy`.
+8. Publish the `web/` folder using Cloudflare Pages or another HTTPS static host.
+9. Open the app, go to Settings, and enter the deployed Worker URL and the same app key. Upload your resume in My profile.
 
-## Data and privacy
-Resume text and profile data are sent only to your configured Worker when you explicitly save/analyze. If Gemini is configured, resume/job context may be sent to Google's Gemini API for extraction/drafting. Do not enter sensitive information you do not want processed. Use a private Cloudflare D1 database and keep APP_ACCESS_KEY secret.
+The R2 bucket and D1 database must exist in the same Cloudflare account as the Worker. Do not publish the app key or commit it to Git.
 
-## Android
-The repository includes a GitHub Actions Android debug-APK workflow. Run it from Actions → Build Android APK, then download the `ai-job-hunter-debug-apk` artifact. This is a debug build for testing, not a Play Store-signed release.
+## Android APK
+
+In GitHub, open Actions → Build Android APK → Run workflow. When the run succeeds, download the `ai-job-hunter-debug-apk` artifact and extract `app-debug.apk`. This is a debug APK for testing, not a Play Store release-signed package.
+
+## Important limits
+
+The connected feeds do not represent every job on LinkedIn, Naukri, Indeed, Glassdoor or other boards. Some sites prohibit automated scraping or form submission. The app does not bypass those restrictions. Posting dates, salary and India eligibility remain unconfirmed when the source does not provide evidence. The user must review each draft and submit applications on the employer's site.
+
+## Privacy
+
+Profile data and extracted resume text are sent to your configured Worker when you save them. Original resume files are stored in your private R2 bucket and are served only through authenticated API routes. If Gemini is configured, the resume/job context used for drafting is sent to Google's Gemini API. Avoid uploading information you do not want processed.
