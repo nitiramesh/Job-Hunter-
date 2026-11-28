@@ -1,6 +1,6 @@
 const API_BASE = (localStorage.getItem("jh_api") || "").replace(/\/$/, "");
 const API_KEY = localStorage.getItem("jh_key") || "";
-let jobs = [], profile = {}, applications = [], resumeMeta = null, shortlistOnly = true;
+let jobs = [], profile = {}, applications = [], resumeMeta = null, shortlistOnly = false;
 const $ = id => document.getElementById(id);
 const norm = s => String(s || "").toLowerCase();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -41,13 +41,24 @@ function renderJobs() {
   const found = jobs.filter(eligible).map(j => ({ ...j, match: match(j) })).filter(j => !shortlistOnly || (j.match.score >= 75 && j.match.age <= 17))
     .filter(j => !q || norm([j.title,j.company,j.location].join(" ")).includes(q))
     .sort((a,b) => b.match.score - a.match.score);
-  $("jobCount").textContent = found.length;
+  renderScanJobLinks();\n  $("jobCount").textContent = found.length;
   $("shortCount").textContent = found.filter(j => j.match.score >= 75 && j.match.age <= 17).length;
   $("jobList").innerHTML = found.length ? found.map(j =>
     '<article class="job"><div class="jobtop"><div><h3>' + esc(j.title) + '</h3><div>' + esc(j.company) + ' · ' + esc(j.location || "Location not specified") + '</div><div class="meta">' + esc(j.source) + ' · ' + (j.posted_at ? "Posted " + new Date(j.posted_at).toLocaleDateString() : "Posting date unconfirmed") + '</div></div><div class="score">' + j.match.score + '/100</div></div><div class="tags"><span class="tag">' + esc(j.remote_type || "Work mode unknown") + '</span><span class="tag">' + esc(j.salary_text || "Salary undisclosed") + '</span><span class="tag">' + (j.match.age <= 17 ? "Recent" : "Date unconfirmed/older") + '</span></div><p class="meta">' + esc(j.match.evidence.join(" • ") || "Limited match evidence") + '</p><div class="actions"><a href="' + esc(j.url) + '" target="_blank" rel="noopener">View original posting ↗</a><button data-savejob="' + esc(j.id) + '" class="ghost">Save job</button><button data-draft="' + esc(j.id) + '">Prepare to Apply</button></div><p class="meta warning">India eligibility: ' + esc(j.country_eligibility || "Unconfirmed") + ' · Verify on employer site.</p></article>'
   ).join("") : '<div class="empty">No qualifying jobs found in the scanned sources. Switch to all matching jobs to inspect undated or lower-scoring results.</div>';
   document.querySelectorAll("[data-draft]").forEach(b => b.addEventListener("click", () => createDraft(b.dataset.draft)));
   document.querySelectorAll("[data-savejob]").forEach(b => b.addEventListener("click", () => saveJob(b.dataset.savejob)));
+}
+function renderScanJobLinks() {
+  const host = $("sourceJobs");
+  if (!host) return;
+  const rows = jobs.map(j => ({...j, match:match(j)}))
+    .filter(eligible)
+    .sort((a,b)=>b.match.score-a.match.score || a.match.age-b.match.age)
+    .slice(0,40);
+  host.innerHTML = rows.length ? '<p class="hint">Individual matching postings — select a title to open the original listing. Scores are calculated against your saved profile/resume skills.</p>' +
+    rows.map(j=>'<div class="scan-job"><a href="'+esc(j.url)+'" target="_blank" rel="noopener">'+esc(j.title)+' · '+esc(j.company)+'</a><span class="score">'+j.match.score+'/100</span><small>'+esc(j.source)+' · '+esc(j.location||"Location unconfirmed")+' · '+(j.posted_at?'Posted '+new Date(j.posted_at).toLocaleDateString():'Date unconfirmed')+'</small></div>').join('') :
+    '<p class="hint">No individual listings currently meet the role and India/Bengaluru location rules. The source counts above show listings received, not necessarily qualifying matches.</p>';
 }
 async function loadJobs() { const x = await api("/api/jobs?limit=300"); jobs = x.jobs || []; renderJobs(); }
 async function sync() {
@@ -170,7 +181,7 @@ async function reviewDraft(id) {
 }
 
 $("search").addEventListener("input", renderJobs);
-$("shortlistBtn").textContent="Show all matching jobs"; $("shortlistBtn").onclick=()=>{shortlistOnly=!shortlistOnly;$("shortlistBtn").textContent=shortlistOnly?"Show all matching jobs":"Show shortlist ≥75";renderJobs();};
+$("shortlistBtn").textContent="Show shortlist ≥75"; $("shortlistBtn").onclick=()=>{shortlistOnly=!shortlistOnly;$("shortlistBtn").textContent=shortlistOnly?"Show all matching jobs":"Show shortlist ≥75";renderJobs();};
 $("refreshBtn").onclick = sync;
 $("saveProfile").onclick = saveProfile;
 $("resumeFile").onchange = async e => { try { await uploadResume(e.target.files[0]); } catch (err) { $("profileMsg").textContent = err.message; alert(err.message); } };
