@@ -179,7 +179,19 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); $(b.dataset.tab).classList.add("active");
 });
-$("settingsBtn").onclick = () => { $("apiBase").value = localStorage.getItem("jh_api") || ""; $("apiKey").value = localStorage.getItem("jh_key") || ""; $("settings").showModal(); };
+$("settingsBtn").onclick = () => {
+  const panel = $("settings");
+  $("apiBase").value = localStorage.getItem("jh_api") || "";
+  $("apiKey").value = localStorage.getItem("jh_key") || "";
+  try { if (typeof panel.showModal === "function") panel.showModal(); else panel.setAttribute("open", ""); }
+  catch { panel.setAttribute("open", ""); }
+};
+document.querySelector("#settings .close").onclick = e => {
+  e.preventDefault();
+  const panel = $("settings");
+  if (typeof panel.close === "function") { try { panel.close(); } catch { panel.removeAttribute("open"); } }
+  else panel.removeAttribute("open");
+};
 $("saveSettings").onclick = () => { localStorage.setItem("jh_api", $("apiBase").value.trim()); localStorage.setItem("jh_key", $("apiKey").value); location.reload(); };
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (API_BASE) Promise.all([loadProfile(), loadJobs(), loadApps()]).catch(e => console.log(e));
