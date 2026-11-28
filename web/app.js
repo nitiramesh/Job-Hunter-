@@ -179,34 +179,16 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); $(b.dataset.tab).classList.add("active");
 });
-$("settingsBtn").type = "button";
-$("settingsBtn").onclick = () => {
-  $("apiBase").value = localStorage.getItem("jh_api") || "";
-  $("apiKey").value = localStorage.getItem("jh_key") || "";
-  $("settings").hidden = false;
-  $("settings").classList.add("open");
-  $("apiBase").focus();
-};
-$("closeSettings").onclick = () => {
-  $("settings").classList.remove("open");
-  $("settings").hidden = true;
-};
-$("settings").addEventListener("click", e => {
-  if (e.target === $("settings")) {
-    $("settings").classList.remove("open");
-    $("settings").hidden = true;
-  }
-});
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && $("settings").classList.contains("open")) {
-    $("settings").classList.remove("open");
-    $("settings").hidden = true;
-  }
-});
+// Connection settings stay visible on the main screen.
+$("apiBase").value = localStorage.getItem("jh_api") || "";
+$("apiKey").value = localStorage.getItem("jh_key") || "";
 $("saveSettings").onclick = () => {
-  localStorage.setItem("jh_api", $("apiBase").value.trim());
+  const url = $("apiBase").value.trim().replace(/\/$/, "");
+  if (url && !/^https:\/\//i.test(url)) { $("settingsMsg").textContent = "Enter a valid HTTPS Worker URL."; return; }
+  localStorage.setItem("jh_api", url);
   localStorage.setItem("jh_key", $("apiKey").value);
-  location.reload();
+  $("settingsMsg").textContent = "Settings saved. Reloading…";
+  setTimeout(() => location.reload(), 300);
 };
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (API_BASE) Promise.all([loadProfile(), loadJobs(), loadApps()]).catch(e => console.log(e));
