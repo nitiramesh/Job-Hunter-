@@ -51,7 +51,7 @@ function renderJobs() {
 async function loadJobs() { const x = await api("/api/jobs?limit=300"); jobs = x.jobs || []; renderJobs(); }
 async function sync() {
   $("refreshBtn").disabled = true; $("refreshBtn").textContent = "Searching…";
-  try { const x = await api("/api/sync", { method: "POST", body: "{}" }); await loadJobs(); alert("Discovery finished: " + x.discovered + " jobs received from connected public sources."); }
+  try { const x = await api("/api/sync", { method: "POST", body: "{}" }); await loadJobs(); const ok = (x.sources || []).filter(s => s.ok).length; const bad = (x.sources || []).filter(s => !s.ok).length; alert("Discovery finished: " + x.discovered + " listings received. " + ok + " source endpoints responded; " + bad + " were unavailable or unknown board slugs. See source errors in the API response."); }
   catch (e) { alert(e.message); }
   finally { $("refreshBtn").disabled = false; $("refreshBtn").textContent = "Refresh jobs"; }
 }
