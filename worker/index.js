@@ -73,6 +73,7 @@ async function discoverSearchEngine(env) {
         const host=(()=>{try{return new URL(x.link).hostname.replace(/^www\\./,"")}catch{return ""}})();
         const board=group.find(b=>host===b[1]||host.endsWith("."+b[1]))?.[0] || "Job-board search";
         const title=String(x.title||"");
+        const snippet=String(x.snippet||"");
         const m=title.match(/^(.+?)\\s+(?:at|@|–|-)\\s+(.+)$/);
         const inferredLocation=/bengaluru|bangalore/i.test(snippet)?"Bengaluru, India (search snippet; verify)":/\\bindia\\b/i.test(snippet)?"India (search snippet; verify)":/remote/i.test(snippet)?"Remote (India eligibility unconfirmed)":"";
         return normalize({title:m?m[1]:title,company:m?m[2]:board,location:inferredLocation,description:snippet,url:x.link}, "Search / "+board);
@@ -106,7 +107,8 @@ async function discover(env) {
     try { const rows=await fn(); all.push(...rows.filter(Boolean)); stats.push({source:name,ok:true,count:rows.length}); }
     catch(e) { stats.push({source:name,ok:false,error:String(e).slice(0,160)}); }
   };
-  const searchResults=await discoverSearchEngine(env); all.push(...searchResults.jobs); stats.push(...searchResults.stats);\n  await Promise.all(SOURCES.map(s=>collect(s.name,async()=>{
+  const searchResults=await discoverSearchEngine(env); all.push(...searchResults.jobs); stats.push(...searchResults.stats);
+  await Promise.all(SOURCES.map(s=>collect(s.name,async()=>{
     const body=await fetchJson(s.url), arr=Array.isArray(body)?body:(body.jobs || body.data || body.jobListings || []);
     return arr.map(item=>normalize(item,s.name));
   })));
